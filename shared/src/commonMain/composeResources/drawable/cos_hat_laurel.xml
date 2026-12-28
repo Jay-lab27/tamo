@@ -1,0 +1,4 @@
+<!-- Native TAMO shop artwork. Edit tools/build_cosmetic_assets.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="80dp" android:height="112dp" android:viewportWidth="80" android:viewportHeight="112">
+  <path android:name="cluster_0" android:fillColor="#DBAE59" android:pathData="M20,15h1v1h-1ZM62,15h1v1h-1ZM19,16h3v1h-3ZM61,16h3v1h-3ZM18,17h5v1h-5ZM60,17h5v1h-5ZM18,18h5v1h-5ZM60,18h5v1h-5ZM19,19h3v1h-3ZM23,19h1v1h-1ZM59,19h1v1h-1ZM61,19h3v1h-3ZM20,20h1v1h-1ZM22,20h3v1h-3ZM58,20h3v1h-3ZM62,20h1v1h-1ZM21,21h5v1h-5ZM57,21h5v1h-5ZM21,22h5v1h-5ZM27,22h1v1h-1ZM55,22h1v1h-1ZM57,22h5v1h-5ZM22,23h3v1h-3ZM26,23h3v1h-3ZM54,23h3v1h-3ZM58,23h3v1h-3ZM23,24h1v1h-1ZM25,24h5v1h-5ZM53,24h5v1h-5ZM59,24h1v1h-1ZM25,25h5v1h-5ZM53,25h5v1h-5ZM26,26h3v1h-3ZM54,26h3v1h-3ZM27,27h1v1h-1ZM55,27h1v1h-1Z" />
+</vector>

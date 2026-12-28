@@ -1,0 +1,17 @@
+TAMO sample photograph
+
+Title: A person lifting a heavy barbell from a rubber gym floor
+Photographer: Victor Freitas (@victorfreitas)
+Source: https://unsplash.com/photos/person-lifting-barbell-in-gym-vqDAUejnwKw
+Image: https://images.unsplash.com/photo-1521804906057-1df8fdb718b7
+License: Unsplash License, https://unsplash.com/license
+Checked: 06 December 2026
+
+The source page explicitly marks this photograph as free to use under the
+Unsplash License. That license permits copying, modification, distribution and
+commercial use, subject to its conditions. The image is bundled only as a sample
+backdrop in TAMO's prototype gallery and sharing editor, with in-app credit.
+It is not sold as a standalone image or offered as an image library.
+
+The photo is cropped and darkened at render time for legible statistic overlays.
+It does not show the app user's real activity or photograph.

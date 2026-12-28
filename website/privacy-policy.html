@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TAMO — Privacy Policy</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 15'%3E%3Crect width='18' height='15' rx='3' fill='%23000'/%3E%3Cpath fill='%23fff' d='M1 1h2v1H1zm14 0h2v1h-2zM2 2h2v1H2zm12 0h2v1h-2zM3 3h3v1H3zm9 0h3v1h-3zM4 4h10v1H4zm1 1h8v1H5zM4 6h10v1H4zM3 7h12v1H3zm0 1h2v1H3zm3 0h6v1H6zm7 0h2v1h-2zM6 9h6v1H6zm-1 1h8v1H5zm1 1h6v1H6zm1 1h4v2H7z'/%3E%3Crect x='8' y='14' width='2' height='1' fill='%23d71921'/%3E%3C/svg%3E" />
+  <style>
+    @font-face {
+      font-family: "TamoSpace";
+      src: url("fonts/space_grotesk.ttf") format("truetype");
+      font-weight: 400 700;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "TamoInter";
+      src: url("fonts/inter.ttf") format("truetype");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "TamoMono";
+      src: url("fonts/plex_mono.ttf") format("truetype");
+      font-weight: 400 700;
+      font-display: swap;
+    }
+    :root {
+      --bg: #000000;
+      --card: #121214;
+      --border: #28282c;
+      --text: #f5f5f7;
+      --muted: #9e9ea6;
+      --accent: #d71921;
+      --accent-ink: #ff6668;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f3f3f1;
+        --card: #ffffff;
+        --border: #dfdfdb;
+        --text: #0e0e10;
+        --muted: #56565c;
+        --accent-ink: #a31016;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "TamoInter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 28px 16px 64px;
+    }
+    .wrap {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .top-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      font-family: "TamoMono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+    .kicker {
+      font-family: "TamoMono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent-ink);
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-family: "TamoSpace", -apple-system, sans-serif;
+      font-size: 32px;
+      line-height: 1.15;
+      margin: 0 0 8px;
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 14px;
+      margin-bottom: 28px;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px 22px;
+      margin-bottom: 14px;
+    }
+    h2 {
+      font-family: "TamoSpace", -apple-system, sans-serif;
+      font-size: 18px;
+      margin: 0 0 10px;
+    }
+    p, li {
+      font-size: 14.5px;
+      color: var(--muted);
+      margin: 0 0 10px;
+    }
+    p:last-child, ul:last-child { margin-bottom: 0; }
+    ul { padding-left: 20px; margin: 8px 0 0; }
+    strong { color: var(--text); }
+    a { color: var(--accent-ink); }
+    code { font-family: "TamoMono", ui-monospace, monospace; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <nav class="top-nav" aria-label="Portal links">
+      <a href="./">&larr; TAMO Website &amp; Feedback</a>
+      <a href="https://jay-lab27.github.io/" target="_blank" rel="noopener noreferrer">Developer Website</a>
+    </nav>
+    <div class="kicker">● TAMO FITNESS · PRIVACY POLICY</div>
+    <h1>Privacy Policy</h1>
+    <p class="meta">Effective date: December 23, 2026 &middot; Package: <code>dev.jwyet.tamo</code></p>
+
+    <section>
+      <h2>1. Overview (Local-First Design)</h2>
+      <p>
+        TAMO is an offline-first personal fitness and workout companion developed and published by <strong>jwyetdev / BitDevWork</strong>.
+        TAMO does not require an account, does not display advertisements, uses no tracking cookies or third-party analytics SDKs,
+        and does not sell or rent your personal data to third parties.
+      </p>
+    </section>
+
+    <section>
+      <h2>2. Information Stored on Your Device</h2>
+      <p>The following information you enter or record stays in app-private storage on your device:</p>
+      <ul>
+        <li><strong>Profile &amp; body metrics:</strong> display name, age, height, weight, goal weight, gender selection, and body measurements.</li>
+        <li><strong>Training &amp; activity logs:</strong> routines, completed sets/weights/reps, workout notes, food logs, step counts, and recorded GPS route coordinates.</li>
+        <li><strong>Progress photos &amp; coach chats:</strong> progress photos stored locally in app-private storage (excluded from Android cloud backup) and on-device AI coach chat threads.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. Optional Device Permissions</h2>
+      <p>Permissions are requested only when you choose to use the corresponding feature:</p>
+      <ul>
+        <li><strong>Location (Fine / Coarse &amp; Foreground Location Service):</strong> used only during active outdoor workouts to measure distance, pace, and draw your route.</li>
+        <li><strong>Activity Recognition:</strong> used to read your device's hardware step counter.</li>
+        <li><strong>Camera &amp; Photos:</strong> used when taking progress photos or creating share cards.</li>
+        <li><strong>Notifications &amp; Boot Completed:</strong> used to deliver local workout reminders you schedule.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Optional Network Requests &amp; Third-Party Services</h2>
+      <p>TAMO operates offline by default, with two optional user-initiated network features:</p>
+      <ul>
+        <li><strong>Outdoor Map Tiles (Esri ArcGIS):</strong> Live online map tile downloads are <strong>OFF by default</strong>. When you explicitly enable <em>Online map tiles (Esri)</em> in Privacy or Activity settings on Android, TAMO requests map tiles from Esri ArcGIS servers (which receive requested tile coordinates and your IP address) and caches tiles locally for offline reuse.</li>
+        <li><strong>On-Device AI Model Download (Hugging Face):</strong> The built-in AI coach model (Qwen2.5-0.5B-Instruct) is packaged with the Android app bundle. If you download or re-verify an AI model file over the internet, the app connects over HTTPS with redirect &amp; SHA-256 integrity checks to Hugging Face to fetch the GGUF file. All AI prompts and replies run locally on your device.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>5. Retention, Data Export, Deletion &amp; Backups</h2>
+      <p>
+        Your data stays on your device only as long as you choose to keep it — until you edit or delete individual entries,
+        erase all local data, or uninstall TAMO. Inside the app under <strong>Settings &rarr; Your local data</strong>,
+        you can export backups (<code>.tamo</code>), workouts (<code>.csv</code>), and GPS routes (<code>.gpx</code>),
+        clear saved workout history, or permanently <strong>Erase all local data</strong> (which removes your profile,
+        workout/activity logs, routines, coach memory, food logs, step cache, local alarms/reminders, cached map tiles,
+        downloaded AI models, progress photos, and temporary share files).
+      </p>
+      <p>
+        On Android, personal training state files (<code>training-state-v1.txt</code>), app preferences, progress photos,
+        cached map tiles, temporary share files, and AI model files are excluded from Android cloud Auto Backup and device-to-device transfer.
+      </p>
+    </section>
+
+    <section>
+      <h2>6. Pricing &amp; Refunds</h2>
+      <p>
+        TAMO has no recurring subscriptions, no in-app purchases, and no hidden fees. Any paid store download charge is
+        processed by Google Play or Apple App Store under that platform's refund policy and applicable consumer laws.
+      </p>
+    </section>
+
+    <section>
+      <h2>7. Children's Privacy</h2>
+      <p>
+        TAMO is intended for users aged 13 and older, enforces a 13+ minimum age check in onboarding and Coach safety checks, and does not knowingly collect personal information from children under 13.
+      </p>
+    </section>
+
+    <section>
+      <h2>8. Health &amp; Fitness Disclaimer</h2>
+      <p>
+        TAMO provides general workout logging, exercise demonstrations, and offline fitness guidance. It is not a medical
+        device and does not provide medical advice, diagnosis, or treatment.
+      </p>
+    </section>
+
+    <section>
+      <h2>9. Contact &amp; Official Portal</h2>
+      <p>
+        For privacy questions, support, feedback, or data inquiries, contact:
+        <a href="mailto:bitdevwork@gmail.com">bitdevwork@gmail.com</a>
+      </p>
+      <p>
+        Official TAMO feedback &amp; documentation portal:
+        <a href="https://jay-lab27.github.io/tamo/">https://jay-lab27.github.io/tamo/</a> &middot;
+        Developer portal: <a href="https://jay-lab27.github.io/">https://jay-lab27.github.io/</a>
+      </p>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<!-- TAMO editable pixel layers. Source: tools/build_character_assets.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="80dp" android:height="112dp" android:viewportWidth="80" android:viewportHeight="112">
+    <path android:name="pixel_cluster_0" android:fillColor="#1E171A" android:pathData="M38,10h4v1h-4ZM35,11h10v1h-10ZM32,12h16v1h-16ZM30,13h7v1h-7ZM43,13h8v1h-8ZM28,14h6v1h-6ZM46,14h7v1h-7ZM26,15h6v1h-6ZM49,15h6v1h-6ZM25,16h5v1h-5ZM51,16h5v1h-5ZM24,17h4v1h-4ZM53,17h4v1h-4ZM23,18h4v1h-4ZM54,18h4v1h-4ZM22,19h4v1h-4ZM55,19h4v1h-4ZM21,20h4v1h-4ZM56,20h4v1h-4ZM21,21h3v1h-3ZM57,21h3v1h-3ZM21,22h2v1h-2ZM58,22h2v1h-2ZM20,23h3v1h-3ZM58,23h3v1h-3ZM20,24h3v1h-3ZM58,24h3v1h-3ZM20,25h3v1h-3ZM58,25h2v1h-2ZM21,26h2v1h-2ZM58,26h2v1h-2ZM21,27h2v1h-2ZM58,27h2v1h-2ZM21,28h2v1h-2ZM58,28h1v1h-1ZM22,29h1v1h-1Z" />
+    <path android:name="pixel_cluster_1" android:fillColor="#F8F8F8" android:pathData="M37,13h6v1h-6ZM34,14h12v1h-12ZM32,15h17v1h-17ZM30,16h21v1h-21ZM28,17h1v1h-1ZM31,17h22v1h-22ZM27,18h27v1h-27ZM54,19h1v1h-1ZM25,20h1v1h-1ZM55,20h1v1h-1ZM24,21h1v1h-1ZM56,21h1v1h-1ZM23,22h1v1h-1ZM57,22h1v1h-1Z" />
+    <path android:name="pixel_cluster_2" android:fillColor="#E5E5E5" android:pathData="M29,17h2v1h-2ZM26,19h1v1h-1Z" />
+    <path android:name="pixel_cluster_3" android:fillColor="#FFFFFF" android:pathData="M27,19h27v1h-27ZM26,20h29v1h-29ZM25,21h2v1h-2ZM54,21h2v1h-2ZM24,22h3v1h-3ZM54,22h3v1h-3ZM23,23h2v1h-2ZM56,23h2v1h-2ZM23,24h2v1h-2ZM56,24h2v1h-2Z" />
+</vector>

@@ -1,0 +1,4 @@
+<!-- TAMO editable pixel layers. Source: tools/build_character_assets.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="80dp" android:height="112dp" android:viewportWidth="80" android:viewportHeight="112">
+    <path android:name="pixel_cluster_0" android:fillColor="#FFF5E4" android:pathData="M27,35h7v1h-7ZM47,35h7v1h-7ZM27,36h7v1h-7ZM47,36h7v1h-7ZM27,37h7v1h-7ZM47,37h7v1h-7ZM27,38h7v1h-7ZM47,38h7v1h-7ZM27,39h7v1h-7ZM47,39h7v1h-7ZM27,40h7v1h-7ZM47,40h7v1h-7ZM27,41h7v1h-7ZM47,41h7v1h-7ZM27,42h7v1h-7ZM47,42h7v1h-7ZM27,43h7v1h-7ZM47,43h7v1h-7Z" />
+</vector>

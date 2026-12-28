@@ -1,0 +1,29 @@
+{
+  "saved_at_singapore": "2026-12-13T21:45:09.184024+08:00",
+  "active_file": "D:\\Development\\BIT DevWork\\Mobile App\\IOS and Android Compatibility\\Tamo\\assets\\characters\\industrial\\TAMO_Industrial_Studio.blend",
+  "backup": "D:\\Development\\BIT DevWork\\Mobile App\\IOS and Android Compatibility\\Tamo\\assets\\characters\\backups\\TAMO_Exercise_Characters_2026-12-13_214508.blend",
+  "files": [
+    {
+      "path": "D:\\Development\\BIT DevWork\\Mobile App\\IOS and Android Compatibility\\Tamo\\assets\\characters\\industrial\\TAMO_Industrial_Studio.blend",
+      "bytes": 525162,
+      "sha256": "67c8bce331d0a544acb667af3db013c6e7e058006cf4c8832127cdcdd02009db"
+    },
+    {
+      "path": "D:\\Development\\BIT DevWork\\Mobile App\\IOS and Android Compatibility\\Tamo\\assets\\characters\\backups\\TAMO_Exercise_Characters_2026-12-13_214508.blend",
+      "bytes": 525133,
+      "sha256": "98ff4d97f931d18e2f8d66b7f92ef07607697f4fe375443a50f5638ba33fede9"
+    }
+  ],
+  "rigs": {
+    "TAMO Male Rig": 12,
+    "TAMO Female Rig": 12
+  },
+  "animation_actions": [
+    "TAMO Celebrate",
+    "TAMO Idle",
+    "TAMO Probe Action",
+    "TAMO Run",
+    "TAMO Walk"
+  ],
+  "unpacked_external_images": []
+}

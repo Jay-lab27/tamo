@@ -1,0 +1,28 @@
+<!-- TAMO editable pixel layers. Source: tools/build_character_assets.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="80dp" android:height="112dp" android:viewportWidth="80" android:viewportHeight="112">
+    <path android:name="pixel_cluster_0" android:fillColor="#D77459" android:pathData="M39,45h1v1h-1Z" />
+    <path android:name="pixel_cluster_1" android:fillColor="#D97A5E" android:pathData="M40,45h1v1h-1Z" />
+    <path android:name="pixel_cluster_2" android:fillColor="#D8785C" android:pathData="M41,45h1v1h-1Z" />
+    <path android:name="pixel_cluster_3" android:fillColor="#D7765B" android:pathData="M42,45h1v1h-1Z" />
+    <path android:name="pixel_cluster_4" android:fillColor="#D8795C" android:pathData="M39,46h1v1h-1Z" />
+    <path android:name="pixel_cluster_5" android:fillColor="#D57558" android:pathData="M40,46h1v1h-1Z" />
+    <path android:name="pixel_cluster_6" android:fillColor="#D67A5D" android:pathData="M41,46h1v1h-1Z" />
+    <path android:name="pixel_cluster_7" android:fillColor="#D57055" android:pathData="M42,46h1v1h-1Z" />
+    <path android:name="pixel_cluster_8" android:fillColor="#A14536" android:pathData="M36,50h1v1h-1Z" />
+    <path android:name="pixel_cluster_9" android:fillColor="#A24738" android:pathData="M37,50h1v1h-1Z" />
+    <path android:name="pixel_cluster_10" android:fillColor="#A54838" android:pathData="M38,50h1v1h-1Z" />
+    <path android:name="pixel_cluster_11" android:fillColor="#A64B3A" android:pathData="M39,50h1v1h-1Z" />
+    <path android:name="pixel_cluster_12" android:fillColor="#A74939" android:pathData="M40,50h1v1h-1Z" />
+    <path android:name="pixel_cluster_13" android:fillColor="#A64938" android:pathData="M41,50h1v1h-1Z" />
+    <path android:name="pixel_cluster_14" android:fillColor="#A74A39" android:pathData="M42,50h1v1h-1Z" />
+    <path android:name="pixel_cluster_15" android:fillColor="#A84B3A" android:pathData="M43,50h1v1h-1Z" />
+    <path android:name="pixel_cluster_16" android:fillColor="#A44939" android:pathData="M44,50h1v1h-1Z" />
+    <path android:name="pixel_cluster_17" android:fillColor="#993B2C" android:pathData="M45,50h1v1h-1Z" />
+    <path android:name="pixel_cluster_18" android:fillColor="#CE836A" android:pathData="M36,51h1v1h-1Z" />
+    <path android:name="pixel_cluster_19" android:fillColor="#C88067" android:pathData="M37,51h1v1h-1Z" />
+    <path android:name="pixel_cluster_20" android:fillColor="#C98369" android:pathData="M38,51h1v1h-1Z" />
+    <path android:name="pixel_cluster_21" android:fillColor="#CC866D" android:pathData="M39,51h1v1h-1Z" />
+    <path android:name="pixel_cluster_22" android:fillColor="#CE866C" android:pathData="M40,51h1v1h-1Z" />
+    <path android:name="pixel_cluster_23" android:fillColor="#CE866D" android:pathData="M43,51h1v1h-1Z" />
+    <path android:name="pixel_cluster_24" android:fillColor="#CE856D" android:pathData="M45,51h1v1h-1Z" />
+</vector>

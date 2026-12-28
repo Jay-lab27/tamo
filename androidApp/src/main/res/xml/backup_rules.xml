@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="file" path="training-state-v1.txt" />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="file" path="models/" />
+    <exclude domain="file" path="osmdroid/" />
+    <exclude domain="file" path="tamo_shares/" />
+    <exclude domain="file" path="progress_photos/" />
+</full-backup-content>

@@ -1,0 +1,30 @@
+[
+  {
+    "file": "shared\\src\\commonMain\\composeResources\\font\\inter.ttf",
+    "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+    "source": "https://github.com/google/fonts/blob/main/ofl/inter/Inter[opsz,wght].ttf",
+    "license": "SIL Open Font License 1.1",
+    "license_file": "docs/licenses/fonts/inter-OFL.txt"
+  },
+  {
+    "file": "shared\\src\\commonMain\\composeResources\\font\\space_grotesk.ttf",
+    "sha256": "acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72",
+    "source": "https://github.com/google/fonts/blob/main/ofl/spacegrotesk/SpaceGrotesk[wght].ttf",
+    "license": "SIL Open Font License 1.1",
+    "license_file": "docs/licenses/fonts/space_grotesk-OFL.txt"
+  },
+  {
+    "file": "shared\\src\\commonMain\\composeResources\\font\\doto.ttf",
+    "sha256": "6f4fe7d37853b91df3698daa84cde2dbe1c9695d88c986e6510134910337d426",
+    "source": "https://github.com/google/fonts/blob/main/ofl/doto/Doto[ROND,wght].ttf",
+    "license": "SIL Open Font License 1.1",
+    "license_file": "docs/licenses/fonts/doto-OFL.txt"
+  },
+  {
+    "file": "shared\\src\\commonMain\\composeResources\\font\\plex_mono.ttf",
+    "sha256": "6a3412f058c7d8dfd9170c41e85ade48e5156ecb89356110ca57a0a27734af46",
+    "source": "https://github.com/google/fonts/blob/main/ofl/ibmplexmono/IBMPlexMono-Regular.ttf",
+    "license": "SIL Open Font License 1.1",
+    "license_file": "docs/licenses/fonts/plex_mono-OFL.txt"
+  }
+]

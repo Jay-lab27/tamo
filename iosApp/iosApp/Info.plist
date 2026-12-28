@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>TAMO</string>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
+    <key>NSCameraUsageDescription</key>
+    <string>Use the camera to take progress photos and create share cards.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Select existing progress photos to create custom TAMO share cards.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Save your finished TAMO images to Photos.</string>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+</dict>
+</plist>

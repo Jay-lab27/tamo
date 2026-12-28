@@ -1,0 +1,36 @@
+{
+  "blender": "5.3.1",
+  "source_sha256": "ce56dbddc2dd782de7dfe94ce715bcd8a70d9769a538e9024473d4552b409657",
+  "scene": "TAMO Industrial Studio",
+  "bone_count": 12,
+  "shared_armature_data": true,
+  "original_scene_preserved": true,
+  "models": {
+    "Male": {
+      "vertices": 2060,
+      "triangles": 3838,
+      "corrective_keys": 8,
+      "rig_bones": 12
+    },
+    "Female": {
+      "vertices": 2060,
+      "triangles": 3838,
+      "corrective_keys": 8,
+      "rig_bones": 12
+    }
+  },
+  "files": {
+    "TAMO_Female.glb": {
+      "bytes": 269696,
+      "sha256": "9f6d9641ff4216ffe823945ed1cb2359eefbee17b617f1423136749796ab93cd"
+    },
+    "TAMO_Industrial_Studio.blend": {
+      "bytes": 592593,
+      "sha256": "94125c2d8341dcaae41117a333c6a87b96a3e35c789ea90a1f6d973f877a20f1"
+    },
+    "TAMO_Male.glb": {
+      "bytes": 258964,
+      "sha256": "b2aff6dfef4ab4710b08251ae7e2126c3f05651dbedc94c7043ee1dc4e3fc98d"
+    }
+  }
+}
