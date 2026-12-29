@@ -1660,7 +1660,7 @@ internal fun FolkloreSettingsScreen(
             Spacer(Modifier.height(10.dp))
             HorizontalDivider(color = palette.engravedBorder)
             Text(
-                "05 // FEEDBACK & DEVELOPER WEBSITE",
+                "05 // FEEDBACK & TAMO WEBSITE",
                 fontFamily = mono,
                 fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,

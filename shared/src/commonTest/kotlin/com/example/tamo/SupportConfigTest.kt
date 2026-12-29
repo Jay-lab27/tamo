@@ -6,21 +6,20 @@ import kotlin.test.*
 class SupportConfigTest {
 
     @Test
-    fun verifiedSupportEmailAndDeveloperWebsiteAreConfigured() {
+    fun verifiedSupportEmailAndTamoWebsiteAreConfigured() {
         assertEquals("bitdevwork@gmail.com", TamoSupportConfig.SUPPORT_EMAIL)
         assertEquals("https://jay-lab27.github.io/tamo/", TamoSupportConfig.TAMO_WEBSITE)
         assertEquals("https://jay-lab27.github.io/tamo/privacy-policy.html", TamoSupportConfig.PRIVACY_POLICY_URL)
-        assertEquals("https://jay-lab27.github.io/", TamoSupportConfig.DEVELOPER_WEBSITE)
-        assertEquals("https://jay-lab27.github.io/tamo/", validateDeveloperWebsiteUrl("  https://jay-lab27.github.io/tamo/  "))
+        assertEquals("https://jay-lab27.github.io/tamo/", validateTamoWebsiteUrl("  https://jay-lab27.github.io/tamo/  "))
         assertEquals("dev.jwyet.tamo", TamoSupportConfig.PACKAGE_ID)
     }
 
     @Test
     fun websiteUrlValidatorRejectsUnsafeSchemesAndControlCharacters() {
-        assertFailsWith<IllegalArgumentException> { validateDeveloperWebsiteUrl("http://jay-lab27.github.io/") }
-        assertFailsWith<IllegalArgumentException> { validateDeveloperWebsiteUrl("javascript:alert(1)") }
-        assertFailsWith<IllegalArgumentException> { validateDeveloperWebsiteUrl("https://user@jay-lab27.github.io/") }
-        assertFailsWith<IllegalArgumentException> { validateDeveloperWebsiteUrl("https://jay-lab27.github.io/\r\nbad") }
+        assertFailsWith<IllegalArgumentException> { validateTamoWebsiteUrl("http://jay-lab27.github.io/tamo/") }
+        assertFailsWith<IllegalArgumentException> { validateTamoWebsiteUrl("javascript:alert(1)") }
+        assertFailsWith<IllegalArgumentException> { validateTamoWebsiteUrl("https://user@jay-lab27.github.io/tamo/") }
+        assertFailsWith<IllegalArgumentException> { validateTamoWebsiteUrl("https://jay-lab27.github.io/tamo/\r\nbad") }
     }
 
     @Test

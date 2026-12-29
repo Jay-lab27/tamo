@@ -28,9 +28,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.tamo.getPlatform
 
 /**
- * Verified developer support, email feedback, and website configuration for TAMO.
- * Mirrors HARI's verified GitHub (`Jay-lab27`) website & `bitdevwork@gmail.com` ecosystem
- * while remaining Play Store compliant and offline-first.
+ * TAMO support email, feedback formatting, and official TAMO website configuration.
+ * Play Store compliant and offline-first.
  */
 object TamoSupportConfig {
     const val APP_NAME = "TAMO"
@@ -39,14 +38,11 @@ object TamoSupportConfig {
     const val APP_VERSION_DISPLAY = "0.12.0 (14)"
     const val PACKAGE_ID = "dev.jwyet.tamo"
     const val DEVELOPER_HANDLE = "jwyetdev"
-    const val DEVELOPER_ORG = "BitDevWork"
-    const val DEVELOPER_DISPLAY = "jwyetdev · BitDevWork"
+    const val DEVELOPER_DISPLAY = "jwyetdev"
     const val SUPPORT_EMAIL = "bitdevwork@gmail.com"
     const val TAMO_WEBSITE = "https://jay-lab27.github.io/tamo/"
     const val TAMO_WEBSITE_HOST = "jay-lab27.github.io/tamo"
     const val PRIVACY_POLICY_URL = "https://jay-lab27.github.io/tamo/privacy-policy.html"
-    const val DEVELOPER_WEBSITE = "https://jay-lab27.github.io/"
-    const val DEVELOPER_WEBSITE_HOST = "jay-lab27.github.io"
     val FEEDBACK_CATEGORIES = listOf("Design", "Bug", "Idea", "Workout / GPS", "Game")
     val GAME_FEEDBACK_CATEGORIES = listOf("Gameplay", "Bug", "Balance", "Controls", "Visuals")
 }
@@ -64,11 +60,11 @@ fun encodeMailtoComponent(value: String): String = buildString {
     }
 }
 
-fun validateDeveloperWebsiteUrl(rawUrl: String): String {
+fun validateTamoWebsiteUrl(rawUrl: String): String {
     val trimmed = rawUrl.trim()
-    require(trimmed.startsWith("https://")) { "Developer website must use https://" }
+    require(trimmed.startsWith("https://")) { "TAMO website must use https://" }
     require(!trimmed.contains('\r') && !trimmed.contains('\n') && !trimmed.contains('@')) {
-        "Developer website URL contains invalid characters"
+        "TAMO website URL contains invalid characters"
     }
     return trimmed
 }
@@ -137,7 +133,7 @@ internal fun launchWebsiteUrl(
     clipboard: ClipboardManager,
     onMessage: (String) -> Unit
 ) {
-    val safeUrl = validateDeveloperWebsiteUrl(url)
+    val safeUrl = validateTamoWebsiteUrl(url)
     val opened = runCatching { uriHandler.openUri(safeUrl) }.isSuccess
     if (opened) {
         onMessage("Opening $label")
@@ -152,12 +148,6 @@ internal fun launchTamoWebsite(
     clipboard: ClipboardManager,
     onMessage: (String) -> Unit
 ) = launchWebsiteUrl(TamoSupportConfig.TAMO_WEBSITE, "TAMO website", uriHandler, clipboard, onMessage)
-
-internal fun launchDeveloperWebsite(
-    uriHandler: UriHandler,
-    clipboard: ClipboardManager,
-    onMessage: (String) -> Unit
-) = launchWebsiteUrl(TamoSupportConfig.DEVELOPER_WEBSITE, "developer website", uriHandler, clipboard, onMessage)
 
 internal fun launchFeedbackEmail(
     uriHandler: UriHandler,
@@ -185,7 +175,7 @@ internal fun launchFeedbackEmail(
 }
 
 /**
- * HARI-inspired Feedback & Developer Website modal rendered in TAMO's Nothing OS design language.
+ * Feedback & Official TAMO Website modal rendered in TAMO's design system.
  * Reused in both the main TAMO top AppBar and the Bukang-Liwayway game settings screen.
  */
 @Composable
@@ -230,7 +220,7 @@ fun TamoFeedbackWebsiteDialog(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top Header (matches HARI SupportCreatorDialog structure in Nothing OS style)
+            // Header
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -286,7 +276,7 @@ fun TamoFeedbackWebsiteDialog(
 
             HorizontalDivider(color = borderColor.copy(alpha = 0.7f))
 
-            // Option 1: In-app structured Feedback (just like HARI Feedback action)
+            // Option 1: In-app structured Feedback
             SupportOptionRow(
                 icon = "feedback",
                 title = if (onOpenFeedbackForm != null) "Send Feedback" else "Write Feedback",
@@ -422,10 +412,10 @@ fun TamoFeedbackWebsiteDialog(
                 }
             }
 
-            // Option 2: Direct Email to BitDevWork
+            // Option 2: Direct Email
             SupportOptionRow(
                 icon = "mail",
-                title = "Email Developer",
+                title = "Email Support",
                 subtitle = "${TamoSupportConfig.SUPPORT_EMAIL} · Opens mail client",
                 accentTint = primaryInk,
                 cardBg = cardBg,
@@ -457,7 +447,7 @@ fun TamoFeedbackWebsiteDialog(
                 )
             }
 
-            // Prominent TAMO Website CTA (matches HARI SupportCreatorDialog "Visit project website")
+            // Prominent TAMO Website CTA
             Button(
                 onClick = {
                     launchTamoWebsite(uriHandler, clipboard) { msg ->

@@ -291,7 +291,7 @@ fun SettingsPage(screen: Screen,s: PrototypeState,n: Navigator) {
             val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
             val clipboard = LocalClipboardManager.current
             val platformName = remember { getPlatform().name }
-            Heading("Help shape TAMO.","Send feedback directly to BitDevWork or visit the developer website.")
+            Heading("Help shape TAMO.","Send feedback directly by email or visit the TAMO website.")
             var category by remember { mutableStateOf(TamoSupportConfig.FEEDBACK_CATEGORIES.first()) }
             var message by remember { mutableStateOf("") }
             var includeDeviceMeta by remember { mutableStateOf(true) }
@@ -360,13 +360,6 @@ fun SettingsPage(screen: Screen,s: PrototypeState,n: Navigator) {
             ) {
                 launchTamoWebsite(uriHandler, clipboard) { n.notify(it) }
             }
-            MenuRow(
-                "Visit developer website",
-                TamoSupportConfig.DEVELOPER_WEBSITE,
-                "external"
-            ) {
-                launchDeveloperWebsite(uriHandler, clipboard) { n.notify(it) }
-            }
             MenuRow("About & privacy policy", "Offline architecture & support details", "lock") {
                 n.go(Route.About)
             }
@@ -377,13 +370,10 @@ fun SettingsPage(screen: Screen,s: PrototypeState,n: Navigator) {
             val clipboard = LocalClipboardManager.current
             Tamaraw(Modifier.size(90.dp));DotWord("TAMO.",Modifier.width(240.dp).height(60.dp));Heading("Train. Grow. Repeat.","A fitness instrument first. A personal companion second.")
             Text("Inspired by the Philippine tamaraw: resilient, grounded, and entirely its own.",lineHeight=25.sp)
-            Kicker("DESIGN & DEVELOPMENT / JWYETDEV · BITDEVWORK");Text("Version ${TamoSupportConfig.APP_VERSION_DISPLAY} · Running on $platformName (Kotlin Multiplatform) · Package: ${TamoSupportConfig.PACKAGE_ID}\nSupport & privacy contact: ${TamoSupportConfig.SUPPORT_EMAIL}\nTAMO website: ${TamoSupportConfig.TAMO_WEBSITE}\nDeveloper website: ${TamoSupportConfig.DEVELOPER_WEBSITE}",fontSize=13.sp,lineHeight=20.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Kicker("DESIGN & DEVELOPMENT / JWYETDEV");Text("Version ${TamoSupportConfig.APP_VERSION_DISPLAY} · Running on $platformName (Kotlin Multiplatform) · Package: ${TamoSupportConfig.PACKAGE_ID}\nSupport & privacy contact: ${TamoSupportConfig.SUPPORT_EMAIL}\nTAMO website: ${TamoSupportConfig.TAMO_WEBSITE}",fontSize=13.sp,lineHeight=20.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Kicker("TAMO AI · ON-DEVICE MODEL");Text("Tamo AI offline coaching uses local rule-based guidance across platforms and supports Qwen2.5-0.5B-Instruct (Apache 2.0, Alibaba Cloud Qwen Team) running locally via llama.cpp / GGML (MIT) on Android.",fontSize=13.sp,lineHeight=20.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             MenuRow("Visit TAMO website","Open ${TamoSupportConfig.TAMO_WEBSITE_HOST}","globe"){
                 launchTamoWebsite(uriHandler, clipboard) { n.notify(it) }
-            }
-            MenuRow("Developer website","Open ${TamoSupportConfig.DEVELOPER_WEBSITE_HOST}","external"){
-                launchDeveloperWebsite(uriHandler, clipboard) { n.notify(it) }
             }
             MenuRow("Send feedback","Report a bug or suggest a feature","feedback"){n.go(Route.Feedback)}
             MenuRow("Privacy policy","Local storage, permissions & deletion","lock"){n.go(Route.Legal,"Privacy policy")};MenuRow("Terms of use","App scope, safety & acceptable use","profile"){n.go(Route.Legal,"Terms of use")}
@@ -398,7 +388,7 @@ fun SettingsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                 "Privacy policy" -> {
                     Panel {
                         Text("1. Who operates TAMO", fontWeight = FontWeight.SemiBold)
-                        Text("TAMO (package dev.jwyet.tamo, developed and published by jwyetdev / BitDevWork) is an offline-first fitness utility. Contact: ${TamoSupportConfig.SUPPORT_EMAIL} · Website: ${TamoSupportConfig.DEVELOPER_WEBSITE}. TAMO has no user accounts, no developer cloud servers, no ads, no third-party analytics SDKs, and no tracking cookies.", fontSize = 13.sp, lineHeight = 20.sp)
+                        Text("TAMO (package dev.jwyet.tamo, developed and published by jwyetdev) is an offline-first fitness utility. Contact: ${TamoSupportConfig.SUPPORT_EMAIL} · Website: ${TamoSupportConfig.TAMO_WEBSITE}. TAMO has no user accounts, no developer cloud servers, no ads, no third-party analytics SDKs, and no tracking cookies.", fontSize = 13.sp, lineHeight = 20.sp)
                     }
                     Panel {
                         Text("2. Local-only data stored on your device", fontWeight = FontWeight.SemiBold)
