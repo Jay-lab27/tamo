@@ -107,10 +107,57 @@
     applyTheme(next);
   });
 
-  function showBanner(kind, text) {
+  function showBanner(kind, text, showDirectRelay = false, payloadFields = null) {
     if (!banner) return;
     banner.className = `status-banner show ${kind}`;
-    banner.textContent = text;
+    banner.textContent = '';
+
+    const msgSpan = document.createElement('span');
+    msgSpan.textContent = text;
+    banner.appendChild(msgSpan);
+
+    if (showDirectRelay && payloadFields) {
+      const actions = document.createElement('div');
+      actions.className = 'banner-actions';
+
+      const relayBtn = document.createElement('button');
+      relayBtn.type = 'button';
+      relayBtn.className = 'btn btn-primary';
+      relayBtn.textContent = 'Send via FormSubmit page';
+      relayBtn.addEventListener('click', () => submitViaStandardForm(payloadFields));
+
+      const mailBtn = document.createElement('button');
+      mailBtn.type = 'button';
+      mailBtn.className = 'btn btn-secondary';
+      mailBtn.textContent = 'Open email app';
+      mailBtn.addEventListener('click', () => mailtoBtn?.click());
+
+      actions.appendChild(relayBtn);
+      actions.appendChild(mailBtn);
+      banner.appendChild(actions);
+    }
+  }
+
+  function submitViaStandardForm(fields) {
+    const tempForm = document.createElement('form');
+    tempForm.method = 'POST';
+    tempForm.action = `https://formsubmit.co/${RECIPIENT}`;
+    tempForm.target = '_blank';
+    tempForm.rel = 'noopener noreferrer';
+    tempForm.style.display = 'none';
+
+    Object.entries(fields).forEach(([key, val]) => {
+      if (val === undefined || val === null || val === '') return;
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = key;
+      input.value = String(val);
+      tempForm.appendChild(input);
+    });
+
+    document.body.appendChild(tempForm);
+    tempForm.submit();
+    tempForm.remove();
   }
 
   function updateSubject() {
@@ -211,20 +258,23 @@
     }
 
     const cat = categoryInput?.value || 'Design';
-    const fd = new FormData();
-    fd.append('_subject', `[TAMO FEEDBACK] ${cat}`);
-    fd.append('_template', 'table');
-    fd.append('_captcha', 'false');
-    fd.append('Category', cat);
-    fd.append('App Area', areaEl?.value || 'TAMO');
-    fd.append('Version', versionEl?.value || '0.12.0 (14)');
-    if (deviceEl?.value.trim()) fd.append('Device', deviceEl.value.trim());
+    const areaVal = areaEl?.value || 'TAMO';
+    const versionVal = versionEl?.value || '0.12.0 (14)';
+    const deviceVal = deviceEl?.value.trim() || '';
+    const fields = {
+      _subject: `[TAMO FEEDBACK] ${cat}`,
+      _template: 'table',
+      _captcha: 'false',
+      Category: cat,
+      'App Area': areaVal,
+      Version: versionVal,
+      Message: msg,
+    };
+    if (deviceVal) fields.Device = deviceVal;
     if (reply) {
-      fd.append('email', reply);
-      fd.append('Reply Email', reply);
+      fields.email = reply;
+      fields['Reply Email'] = reply;
     }
-    fd.append('Message', msg);
-    if (file) fd.append('attachment', file);
 
     if (submitBtn) {
       submitBtn.disabled = true;
@@ -232,11 +282,26 @@
     }
 
     try {
-      const res = await fetch(FORM_ACTION, {
-        method: 'POST',
-        headers: { Accept: 'application/json' },
-        body: fd,
-      });
+      let res;
+      if (file) {
+        const fd = new FormData();
+        Object.entries(fields).forEach(([k, v]) => fd.append(k, v));
+        fd.append('attachment', file);
+        res = await fetch(FORM_ACTION, {
+          method: 'POST',
+          headers: { Accept: 'application/json' },
+          body: fd,
+        });
+      } else {
+        res = await fetch(FORM_ACTION, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(fields),
+        });
+      }
       const raw = await res.text();
       let data = {};
       try {
@@ -254,13 +319,28 @@
       } else {
         const msgText = String(data.message || raw.replace(/<[^>]+>/g, ' ').trim() || `HTTP ${res.status}`);
         if (/activat/i.test(msgText)) {
-          showBanner('err', `One-time FormSubmit activation required: confirm the activation email sent to ${RECIPIENT}, or click "Open email app" below.`);
+          showBanner(
+            'err',
+            `One-time inbox activation required: confirm the activation link sent to ${RECIPIENT}, or send via FormSubmit / email app below.`,
+            true,
+            fields
+          );
         } else {
-          showBanner('err', `Could not submit online (${msgText}). Please use "Open email app" to email ${RECIPIENT}.`);
+          showBanner(
+            'err',
+            `Could not submit automatically (${msgText}). Use "Send via FormSubmit page" or "Open email app" below.`,
+            true,
+            fields
+          );
         }
       }
     } catch {
-      showBanner('err', `Network submission unavailable. Use "Open email app" or "Copy feedback" to contact ${RECIPIENT}.`);
+      showBanner(
+        'err',
+        `Direct background submit was blocked by browser CORS/network policy. Click "Send via FormSubmit page" (no CORS required) or "Open email app" below.`,
+        true,
+        fields
+      );
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;

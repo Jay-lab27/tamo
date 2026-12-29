@@ -580,6 +580,19 @@ h1 {
   background: color-mix(in srgb, var(--signal) 12%, var(--surface));
 }
 
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.banner-actions .btn {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 12.5px;
+}
+
 .form-actions {
   display: flex;
   flex-direction: column;
