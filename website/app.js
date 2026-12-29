@@ -143,7 +143,7 @@
     tempForm.method = 'POST';
     tempForm.action = `https://formsubmit.co/${RECIPIENT}`;
     tempForm.target = '_blank';
-    tempForm.rel = 'noopener noreferrer';
+    tempForm.rel = 'noopener';
     tempForm.style.display = 'none';
 
     Object.entries(fields).forEach(([key, val]) => {
