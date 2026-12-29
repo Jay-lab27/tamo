@@ -237,19 +237,27 @@
         headers: { Accept: 'application/json' },
         body: fd,
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && (data.success === true || data.success === 'true' || res.status === 200)) {
+      const raw = await res.text();
+      let data = {};
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        data = {};
+      }
+      const okFlag = res.ok && (data.success === true || data.success === 'true');
+      if (okFlag) {
         lastSentAt = Date.now();
         form.reset();
         if (categoryInput) categoryInput.value = cat;
         updateSubject();
-        if (data.message && String(data.message).toLowerCase().includes('activ')) {
-          showBanner('ok', `Submitted! First-time FormSubmit activation email sent to ${RECIPIENT} — confirm once in inbox for instant web delivery.`);
-        } else {
-          showBanner('ok', `Feedback sent to ${RECIPIENT}. Thank you for helping shape TAMO.`);
-        }
+        showBanner('ok', `Feedback sent to ${RECIPIENT}. Thank you for helping shape TAMO.`);
       } else {
-        showBanner('err', `Could not submit online (${data.message || res.status}). Please use "Open email app" to email ${RECIPIENT}.`);
+        const msgText = String(data.message || raw.replace(/<[^>]+>/g, ' ').trim() || `HTTP ${res.status}`);
+        if (/activat/i.test(msgText)) {
+          showBanner('err', `One-time FormSubmit activation required: confirm the activation email sent to ${RECIPIENT}, or click "Open email app" below.`);
+        } else {
+          showBanner('err', `Could not submit online (${msgText}). Please use "Open email app" to email ${RECIPIENT}.`);
+        }
       }
     } catch {
       showBanner('err', `Network submission unavailable. Use "Open email app" or "Copy feedback" to contact ${RECIPIENT}.`);
