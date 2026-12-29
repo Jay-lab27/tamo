@@ -997,12 +997,20 @@ h1 {
     font-size: 9px;
   }
   .cta-row .btn {
-    flex: 1 1 150px;
+    flex: 1 1 auto;
+    white-space: nowrap;
+    padding: 0 16px;
   }
   .footer-row {
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
+  }
+}
+
+@media (max-width: 340px) {
+  .cta-row .btn {
+    white-space: normal;
   }
 }
 
