@@ -21,6 +21,7 @@
       <nav class="nav-links" aria-label="Primary">
         <a href="#features">Features</a>
         <a href="#feedback">Feedback</a>
+        <a href="#support">Support</a>
         <a href="privacy-policy.html">Privacy Policy</a>
         <button id="themeToggle" type="button" class="theme-btn" aria-label="Toggle color theme">Light</button>
       </nav>
@@ -205,7 +206,75 @@
               </span>
               <span aria-hidden="true">&rarr;</span>
             </a>
+            <a class="menu-link-row" href="#support">
+              <span>
+                <span class="menu-link-title">Support Creator (GCash)</span>
+                <span class="menu-link-sub">09318413849 · Optional InstaPay QR</span>
+              </span>
+              <span aria-hidden="true">&rarr;</span>
+            </a>
           </aside>
+        </div>
+      </div>
+    </section>
+
+    <section id="support" class="section" aria-labelledby="supportTitle">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="kicker"><span class="kicker-dot"></span> OPTIONAL CREATOR SUPPORT</div>
+          <h2 id="supportTitle">Support TAMO.</h2>
+          <p>
+            TAMO is built independently by Jayriec Yet (<strong>jwyetdev</strong>). Voluntary GCash support is completely
+            optional, never required to submit feedback, and never unlocks hidden app tiers. TAMO will never ask for
+            your GCash MPIN, OTP, or password.
+          </p>
+        </div>
+
+        <div class="support-grid">
+          <div class="panel support-details-panel">
+            <div class="kicker"><span class="kicker-dot"></span> DIRECT CHANNELS &amp; GCASH</div>
+            <div class="support-number-box">
+              <span class="dest-label">SUPPORT VIA GCASH · INSTAPAY</span>
+              <div class="gcash-number-row">
+                <span class="gcash-number" id="gcashNumber">09318413849</span>
+                <span class="gcash-handle">#SoloDev · JA****C Y.</span>
+              </div>
+            </div>
+
+            <div class="action-row-inline">
+              <button type="button" id="copyGcashBtn" class="btn btn-primary">Copy GCash Number</button>
+              <a class="btn btn-secondary" href="assets/tamo-support-qr.jpg" download="TAMO-support-QR.jpg">Download QR</a>
+            </div>
+            <div id="gcashCopyStatus" class="copy-status" role="status" aria-live="polite"></div>
+
+            <div class="dest-box" style="margin-top: 14px; margin-bottom: 0;">
+              <div class="dest-label">DIRECT SUPPORT EMAIL</div>
+              <div class="dest-email"><a href="mailto:bitdevwork@gmail.com">bitdevwork@gmail.com</a></div>
+              <div class="dest-subj">For bug reports, support inquiries, or feedback</div>
+            </div>
+          </div>
+
+          <div class="panel qr-panel">
+            <button
+              type="button"
+              id="openQrModalBtn"
+              class="qr-trigger"
+              aria-label="Enlarge verified InstaPay GCash QR code"
+            >
+              <img
+                class="qr-img"
+                src="assets/tamo-support-qr.jpg"
+                alt="Verified InstaPay GCash QR code for TAMO creator (#SoloDev)"
+                width="1041"
+                height="1368"
+                loading="lazy"
+              />
+              <span class="qr-zoom-hint">Tap QR to enlarge</span>
+            </button>
+            <p class="small-note qr-caption">
+              Verified InstaPay QR (Recipient: JA****C Y. · +63 931 841 ••••). Confirm recipient and amount in GCash or your banking app before sending.
+            </p>
+          </div>
         </div>
       </div>
     </section>
@@ -215,11 +284,35 @@
     <div class="wrap footer-row">
       <span>© 2026 jwyetdev · TAMO (<code>dev.jwyet.tamo</code>)</span>
       <div class="footer-links">
+        <a href="#support">Support</a>
         <a href="privacy-policy.html">Privacy Policy</a>
         <a href="mailto:bitdevwork@gmail.com">bitdevwork@gmail.com</a>
       </div>
     </div>
   </footer>
+
+  <dialog id="qrModal" class="qr-modal" aria-labelledby="qrModalTitle">
+    <div class="qr-modal-head">
+      <div>
+        <div class="kicker" style="margin-bottom: 4px;"><span class="kicker-dot"></span> INSTAPAY / GCASH</div>
+        <h2 id="qrModalTitle">TAMO Creator Support QR</h2>
+      </div>
+      <button type="button" id="closeQrModalBtn" class="modal-close" aria-label="Close enlarged QR code">&times;</button>
+    </div>
+    <div class="qr-modal-body">
+      <img
+        src="assets/tamo-support-qr.jpg"
+        alt="Enlarged InstaPay GCash QR code for Jayriec Yet"
+        width="1041"
+        height="1368"
+      />
+      <p class="qr-modal-number">GCash Number: <strong>09318413849</strong></p>
+    </div>
+    <div class="qr-modal-actions">
+      <a class="btn btn-secondary" href="assets/tamo-support-qr.jpg" download="TAMO-support-QR.jpg">Download QR Image</a>
+      <button type="button" id="closeQrDoneBtn" class="btn btn-primary">Done</button>
+    </div>
+  </dialog>
 
   <script src="app.js"></script>
 </body>

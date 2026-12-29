@@ -39,6 +39,35 @@
   const mailtoBtn = document.getElementById('mailtoFallbackBtn');
   const copyBtn = document.getElementById('copyFeedbackBtn');
   const detectBtn = document.getElementById('detectDeviceBtn');
+  const copyGcashBtn = document.getElementById('copyGcashBtn');
+  const gcashStatusEl = document.getElementById('gcashCopyStatus');
+  const gcashNumberEl = document.getElementById('gcashNumber');
+  const qrModal = document.getElementById('qrModal');
+  const openQrBtn = document.getElementById('openQrModalBtn');
+  const closeQrBtn = document.getElementById('closeQrModalBtn');
+  const closeQrDoneBtn = document.getElementById('closeQrDoneBtn');
+
+  copyGcashBtn?.addEventListener('click', async () => {
+    const num = (gcashNumberEl?.textContent || '09318413849').trim();
+    try {
+      await navigator.clipboard.writeText(num);
+      if (gcashStatusEl) gcashStatusEl.textContent = `Copied GCash number: ${num}`;
+    } catch {
+      if (gcashStatusEl) gcashStatusEl.textContent = `GCash: ${num}`;
+    }
+  });
+
+  openQrBtn?.addEventListener('click', () => {
+    if (qrModal && typeof qrModal.showModal === 'function') {
+      qrModal.showModal();
+    }
+  });
+
+  closeQrBtn?.addEventListener('click', () => qrModal?.close());
+  closeQrDoneBtn?.addEventListener('click', () => qrModal?.close());
+  qrModal?.addEventListener('click', (ev) => {
+    if (ev.target === qrModal) qrModal.close();
+  });
 
   let lastSentAt = 0;
 
