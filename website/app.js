@@ -107,7 +107,7 @@
     applyTheme(next);
   });
 
-  function showBanner(kind, text, showDirectRelay = false, payloadFields = null) {
+  function showBanner(kind, text, showEmailFallback = false) {
     if (!banner) return;
     banner.className = `status-banner show ${kind}`;
     banner.textContent = '';
@@ -116,48 +116,26 @@
     msgSpan.textContent = text;
     banner.appendChild(msgSpan);
 
-    if (showDirectRelay && payloadFields) {
+    if (showEmailFallback) {
       const actions = document.createElement('div');
       actions.className = 'banner-actions';
 
-      const relayBtn = document.createElement('button');
-      relayBtn.type = 'button';
-      relayBtn.className = 'btn btn-primary';
-      relayBtn.textContent = 'Send via FormSubmit page';
-      relayBtn.addEventListener('click', () => submitViaStandardForm(payloadFields));
-
       const mailBtn = document.createElement('button');
       mailBtn.type = 'button';
-      mailBtn.className = 'btn btn-secondary';
+      mailBtn.className = 'btn btn-primary';
       mailBtn.textContent = 'Open email app';
       mailBtn.addEventListener('click', () => mailtoBtn?.click());
 
-      actions.appendChild(relayBtn);
+      const copyFallbackBtn = document.createElement('button');
+      copyFallbackBtn.type = 'button';
+      copyFallbackBtn.className = 'btn btn-secondary';
+      copyFallbackBtn.textContent = 'Copy feedback';
+      copyFallbackBtn.addEventListener('click', () => copyBtn?.click());
+
       actions.appendChild(mailBtn);
+      actions.appendChild(copyFallbackBtn);
       banner.appendChild(actions);
     }
-  }
-
-  function submitViaStandardForm(fields) {
-    const tempForm = document.createElement('form');
-    tempForm.method = 'POST';
-    tempForm.action = `https://formsubmit.co/${RECIPIENT}`;
-    tempForm.target = '_blank';
-    tempForm.rel = 'noopener';
-    tempForm.style.display = 'none';
-
-    Object.entries(fields).forEach(([key, val]) => {
-      if (val === undefined || val === null || val === '') return;
-      const input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = key;
-      input.value = String(val);
-      tempForm.appendChild(input);
-    });
-
-    document.body.appendChild(tempForm);
-    tempForm.submit();
-    tempForm.remove();
   }
 
   function updateSubject() {
@@ -321,25 +299,22 @@
         if (/activat/i.test(msgText)) {
           showBanner(
             'err',
-            `One-time inbox activation required: confirm the activation link sent to ${RECIPIENT}, or send via FormSubmit / email app below.`,
-            true,
-            fields
+            `One-time inbox activation needed: open bitdevwork@gmail.com and click "Activate Form" once to enable web submissions. Meanwhile, use "Open email app" or "Copy feedback" below.`,
+            true
           );
         } else {
           showBanner(
             'err',
-            `Could not submit automatically (${msgText}). Use "Send via FormSubmit page" or "Open email app" below.`,
-            true,
-            fields
+            `Could not submit via web relay (${msgText}). Use "Open email app" or "Copy feedback" below to email ${RECIPIENT}.`,
+            true
           );
         }
       }
     } catch {
       showBanner(
         'err',
-        `Direct background submit was blocked by browser CORS/network policy. Click "Send via FormSubmit page" (no CORS required) or "Open email app" below.`,
-        true,
-        fields
+        `Web form relay blocked or offline. Use "Open email app" or "Copy feedback" below to send directly to ${RECIPIENT}.`,
+        true
       );
     } finally {
       if (submitBtn) {
