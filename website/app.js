@@ -352,4 +352,58 @@
       }
     }
   });
+
+  // Tarsi-inspired app screenshot showcase controls + lightbox viewer
+  const showcaseTrack = document.getElementById('showcaseTrack');
+  const showcasePrev = document.getElementById('showcasePrev');
+  const showcaseNext = document.getElementById('showcaseNext');
+  const shotCards = Array.from(document.querySelectorAll('.showcase-card[data-shot-src]'));
+  const shotModal = document.getElementById('shotModal');
+  const shotModalImg = document.getElementById('shotModalImg');
+  const shotModalTitle = document.getElementById('shotModalTitle');
+  const shotModalSub = document.getElementById('shotModalSub');
+  const closeShotModalBtn = document.getElementById('closeShotModalBtn');
+  const shotModalPrev = document.getElementById('shotModalPrev');
+  const shotModalNext = document.getElementById('shotModalNext');
+  let activeShotIndex = 0;
+
+  if (showcaseTrack) {
+    const scrollStep = () => Math.max(270, showcaseTrack.clientWidth * 0.72);
+    if (showcasePrev) {
+      showcasePrev.addEventListener('click', () => {
+        showcaseTrack.scrollBy({ left: -scrollStep(), behavior: 'smooth' });
+      });
+    }
+    if (showcaseNext) {
+      showcaseNext.addEventListener('click', () => {
+        showcaseTrack.scrollBy({ left: scrollStep(), behavior: 'smooth' });
+      });
+    }
+  }
+
+  function showShot(index) {
+    if (!shotCards.length || !shotModal) return;
+    activeShotIndex = (index + shotCards.length) % shotCards.length;
+    const card = shotCards[activeShotIndex];
+    if (shotModalImg) {
+      shotModalImg.src = card.getAttribute('data-shot-src') || '';
+      shotModalImg.alt = card.getAttribute('data-shot-title') || 'TAMO app screen';
+    }
+    if (shotModalTitle) shotModalTitle.textContent = card.getAttribute('data-shot-title') || 'App Preview';
+    if (shotModalSub) shotModalSub.textContent = card.getAttribute('data-shot-sub') || '';
+    if (!shotModal.open) shotModal.showModal();
+  }
+
+  shotCards.forEach((card, idx) => {
+    card.addEventListener('click', () => showShot(idx));
+  });
+
+  if (closeShotModalBtn && shotModal) {
+    closeShotModalBtn.addEventListener('click', () => shotModal.close());
+    shotModal.addEventListener('click', (e) => {
+      if (e.target === shotModal) shotModal.close();
+    });
+  }
+  if (shotModalPrev) shotModalPrev.addEventListener('click', () => showShot(activeShotIndex - 1));
+  if (shotModalNext) shotModalNext.addEventListener('click', () => showShot(activeShotIndex + 1));
 })();
