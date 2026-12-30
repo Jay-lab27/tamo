@@ -353,11 +353,14 @@
     }
   });
 
-  // Tarsi-inspired app screenshot showcase controls + lightbox viewer
+  // Tarsi-inspired continuous infinite marquee + Blur-Rise scroll reveals + Lightbox
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const showcaseMarquee = document.getElementById('showcaseMarquee');
   const showcaseTrack = document.getElementById('showcaseTrack');
-  const showcasePrev = document.getElementById('showcasePrev');
-  const showcaseNext = document.getElementById('showcaseNext');
-  const shotCards = Array.from(document.querySelectorAll('.showcase-card[data-shot-src]'));
+  const showcasePauseBtn = document.getElementById('showcasePauseBtn');
+  const primaryShotCards = showcaseTrack
+    ? Array.from(showcaseTrack.querySelectorAll('.showcase-card[data-shot-src]'))
+    : [];
   const shotModal = document.getElementById('shotModal');
   const shotModalImg = document.getElementById('shotModalImg');
   const shotModalTitle = document.getElementById('shotModalTitle');
@@ -366,44 +369,96 @@
   const shotModalPrev = document.getElementById('shotModalPrev');
   const shotModalNext = document.getElementById('shotModalNext');
   let activeShotIndex = 0;
-
-  if (showcaseTrack) {
-    const scrollStep = () => Math.max(270, showcaseTrack.clientWidth * 0.72);
-    if (showcasePrev) {
-      showcasePrev.addEventListener('click', () => {
-        showcaseTrack.scrollBy({ left: -scrollStep(), behavior: 'smooth' });
-      });
-    }
-    if (showcaseNext) {
-      showcaseNext.addEventListener('click', () => {
-        showcaseTrack.scrollBy({ left: scrollStep(), behavior: 'smooth' });
-      });
-    }
-  }
+  let userPausedMarquee = false;
 
   function showShot(index) {
-    if (!shotCards.length || !shotModal) return;
-    activeShotIndex = (index + shotCards.length) % shotCards.length;
-    const card = shotCards[activeShotIndex];
+    if (!primaryShotCards.length || !shotModal) return;
+    activeShotIndex = (index + primaryShotCards.length) % primaryShotCards.length;
+    const card = primaryShotCards[activeShotIndex];
     if (shotModalImg) {
       shotModalImg.src = card.getAttribute('data-shot-src') || '';
       shotModalImg.alt = card.getAttribute('data-shot-title') || 'TAMO app screen';
     }
     if (shotModalTitle) shotModalTitle.textContent = card.getAttribute('data-shot-title') || 'App Preview';
     if (shotModalSub) shotModalSub.textContent = card.getAttribute('data-shot-sub') || '';
+    if (showcaseMarquee) showcaseMarquee.classList.add('is-paused');
     if (!shotModal.open) shotModal.showModal();
   }
 
-  shotCards.forEach((card, idx) => {
+  function closeShotDialog() {
+    if (shotModal && shotModal.open) shotModal.close();
+    if (showcaseMarquee && !userPausedMarquee) showcaseMarquee.classList.remove('is-paused');
+  }
+
+  primaryShotCards.forEach((card, idx) => {
     card.addEventListener('click', () => showShot(idx));
   });
 
+  if (showcaseMarquee && showcaseTrack && !reducedMotion) {
+    const clone = showcaseTrack.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.setAttribute('aria-hidden', 'true');
+    clone.querySelectorAll('button').forEach((btn, idx) => {
+      btn.setAttribute('tabindex', '-1');
+      btn.addEventListener('click', () => showShot(idx));
+    });
+    showcaseMarquee.appendChild(clone);
+    showcaseMarquee.classList.add('is-running');
+
+    if (showcasePauseBtn) {
+      showcasePauseBtn.addEventListener('click', () => {
+        userPausedMarquee = !userPausedMarquee;
+        showcaseMarquee.classList.toggle('is-paused', userPausedMarquee);
+        showcasePauseBtn.setAttribute('aria-pressed', String(userPausedMarquee));
+        showcasePauseBtn.textContent = userPausedMarquee ? 'Resume motion' : 'Pause motion';
+      });
+    }
+  }
+
   if (closeShotModalBtn && shotModal) {
-    closeShotModalBtn.addEventListener('click', () => shotModal.close());
+    closeShotModalBtn.addEventListener('click', closeShotDialog);
     shotModal.addEventListener('click', (e) => {
-      if (e.target === shotModal) shotModal.close();
+      if (e.target === shotModal) closeShotDialog();
+    });
+    shotModal.addEventListener('close', () => {
+      if (showcaseMarquee && !userPausedMarquee) showcaseMarquee.classList.remove('is-paused');
     });
   }
   if (shotModalPrev) shotModalPrev.addEventListener('click', () => showShot(activeShotIndex - 1));
   if (shotModalNext) shotModalNext.addEventListener('click', () => showShot(activeShotIndex + 1));
+
+  // Tarsi-style staggered Blur + Rise scroll reveals
+  if (!reducedMotion && 'IntersectionObserver' in window) {
+    document.documentElement.classList.add('has-reveal');
+    const revealGroups = [
+      '.hero-grid > *',
+      '.feature-grid .feature-card',
+      '.showcase-viewport',
+      '.feedback-layout > *',
+      '.support-grid > *'
+    ];
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const el = entry.target;
+          el.classList.add('is-visible');
+          observer.unobserve(el);
+          setTimeout(() => {
+            el.classList.remove('tarsi-reveal', 'is-visible');
+            el.style.transitionDelay = '';
+          }, 750);
+        });
+      },
+      { threshold: 0.1, rootMargin: '0px 0px -6% 0px' }
+    );
+
+    revealGroups.forEach((selector) => {
+      document.querySelectorAll(selector).forEach((el, idx) => {
+        el.classList.add('tarsi-reveal');
+        el.style.transitionDelay = `${Math.min(idx * 45, 160)}ms`;
+        observer.observe(el);
+      });
+    });
+  }
 })();

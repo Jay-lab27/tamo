@@ -121,17 +121,17 @@
           <div class="section-head" style="margin-bottom: 0;">
             <div class="kicker"><span class="kicker-dot"></span> INSIDE TAMO</div>
             <h2 id="showcaseTitle">See the app in motion.</h2>
-            <p>Swipe through real in-app screens — tap any card to inspect full size.</p>
+            <p>Watch real in-app screens glide by — tap any card to inspect full size.</p>
           </div>
           <div class="showcase-nav" aria-label="App preview controls">
-            <button type="button" class="showcase-btn" id="showcasePrev" aria-label="Scroll screenshots left">&larr;</button>
-            <button type="button" class="showcase-btn" id="showcaseNext" aria-label="Scroll screenshots right">&rarr;</button>
+            <button type="button" class="showcase-pill" id="showcasePauseBtn" aria-pressed="false">Pause motion</button>
           </div>
         </div>
       </div>
 
-      <div class="showcase-rail-wrap">
-        <div class="showcase-track" id="showcaseTrack" tabindex="0" aria-label="TAMO app screenshot gallery">
+      <div class="showcase-viewport" id="showcaseViewport">
+        <div class="showcase-marquee" id="showcaseMarquee">
+        <div class="showcase-track" id="showcaseTrack" aria-label="TAMO app screenshot gallery">
           <button type="button" class="showcase-card tone-dark" data-shot-src="assets/showcase/01-welcome.webp"
             data-shot-title="Welcome to TAMO" data-shot-sub="Offline workouts, 3D exercise guides, GPS tracking, and local TAMO Coach — no account required.">
             <span class="shot-copy">
@@ -239,6 +239,7 @@
               <img src="assets/showcase/09-character-studio.webp" alt="Latest TAMO dark mode Character Studio screen" width="540" height="1200" loading="lazy" />
             </span>
           </button>
+        </div>
         </div>
       </div>
     </section>
