@@ -10,11 +10,11 @@ private class IosFolkloreAudio : FolkloreAudioController {
     override fun play(cue: SoundCue) {
         if (!enabled || sfxVol <= 0.01f) return
         val id: UInt = when (cue) {
-            SoundCue.LevelUp, SoundCue.ChestOpen, SoundCue.Revive, SoundCue.StartRun,
+            SoundCue.LevelUp, SoundCue.ChestOpen, SoundCue.ChestEscalate, SoundCue.Revive, SoundCue.StartRun,
             SoundCue.RevealEpic, SoundCue.RevealLegendary, SoundCue.AchievementUnlock -> 1025u
             SoundCue.BossRoar, SoundCue.Hurt, SoundCue.Warning -> 1053u
-            SoundCue.GemPickup, SoundCue.CoinPickup, SoundCue.ChestTick, SoundCue.ButtonClick,
-            SoundCue.RevealCommon, SoundCue.RevealUncommon, SoundCue.RevealRare -> 1104u
+            SoundCue.GemPickup, SoundCue.CoinPickup, SoundCue.ChestTick, SoundCue.ChestShake, SoundCue.ChestCoinTick,
+            SoundCue.ButtonClick, SoundCue.RevealCommon, SoundCue.RevealUncommon, SoundCue.RevealRare -> 1104u
             else -> return
         }
         AudioServicesPlaySystemSound(id)

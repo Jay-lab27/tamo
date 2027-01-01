@@ -48,7 +48,8 @@ internal fun FlexHubScreen(
     var window by remember { mutableStateOf(FlexPeriodWindow.D7) }
     val mono = LocalTamoType.current.mono
 
-    // Compact Editorial FLEX Header + Card Studio Shortcut
+    // Compact Editorial FLEX Header + Theme Look & Card Studio Shortcuts
+    val flexStyle = LocalTamoFlexTheme.current
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -58,58 +59,86 @@ internal fun FlexHubScreen(
             Kicker("TAMO · FLEX PORTFOLIO", red = true)
             Heading("See your proof.", "Real workouts, routes, PRs & body progress.")
         }
-        Row(
-            Modifier
-                .heightIn(min = 40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                .clickable {
-                    s.shareTemplateEnabled = true
-                    n.go(Route.Share)
-                }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Glyph("share", Modifier.size(14.dp), signalInk())
-            Text("STUDIO", fontFamily = mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .heightIn(min = 40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                    .clickable { n.go(Route.Appearance) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(flexStyle.accentFill))
+                Text("LOOK", fontFamily = mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            }
+            Row(
+                Modifier
+                    .heightIn(min = 40.dp)
+                    .clip(CircleShape)
+                    .background(flexStyle.accentFill)
+                    .clickable {
+                        s.applyFlexTodayAuto()
+                        n.go(Route.Share)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Glyph("share", Modifier.size(14.dp), flexStyle.onAccentFill)
+                Text("STUDIO", fontFamily = mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = flexStyle.onAccentFill)
+            }
         }
     }
 
-    // 7-Section Clean Navigation Rail (scrolls selected tab into view cleanly)
+    // 7-Section Floating Pill Navigation Rail (matches TAMO floating dock language)
     val railScroll = rememberScrollState()
     LaunchedEffect(section) {
         val idx = FlexSection.entries.indexOf(section).coerceAtLeast(0)
         if (idx >= 3) railScroll.animateScrollTo(idx * 180)
         else if (idx == 0) railScroll.animateScrollTo(0)
     }
+    val railShape = RoundedCornerShape((flexStyle.cardRadius + 4.dp).coerceAtLeast(16.dp))
+    val pillItemShape = RoundedCornerShape(flexStyle.cardRadius.coerceAtLeast(12.dp))
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(railScroll),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Modifier
+            .fillMaxWidth()
+            .clip(railShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f), railShape)
+            .horizontalScroll(railScroll)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         FlexSection.entries.forEach { sec ->
             val sel = section == sec
             val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            Box(
+            Row(
                 Modifier
-                    .heightIn(min = 40.dp)
-                    .tamoPressScale(interaction)
-                    .clip(CircleShape)
-                    .background(if (sel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(1.dp, if (sel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                    .heightIn(min = 36.dp)
+                    .tamoPressScale(interaction, pressedScale = 0.96f)
+                    .clip(pillItemShape)
+                    .background(if (sel) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                     .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Tab) {
                         section = sec
                     }
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = 13.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                if (sel) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(flexStyle.accentFill))
+                }
                 Text(
-                    sec.title,
+                    sec.title.uppercase(),
                     fontFamily = mono,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.6.sp,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                    color = if (sel) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (sel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -149,44 +178,60 @@ private fun FlexMetricTile(
     onClick: (() -> Unit)? = null
 ) {
     val mono = LocalTamoType.current.mono
+    val flexStyle = LocalTamoFlexTheme.current
+    val cardShape = flexCardShape()
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Column(
         modifier
             .heightIn(min = 104.dp)
-            .clip(IndustrialShape)
-            .background(if (isDark) Color(0xFF141417) else MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, IndustrialShape)
+            .clip(cardShape)
+            .background(if (isDark) flexStyle.cardSurface else MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(flexStyle.borderWidth, MaterialTheme.colorScheme.outlineVariant, cardShape)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
             .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                title.uppercase(),
-                fontFamily = mono,
-                fontSize = 8.5.sp,
-                lineHeight = 11.sp,
-                letterSpacing = 0.45.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (deltaText.isNotBlank()) {
-                Spacer(Modifier.width(6.dp))
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(Modifier.size(4.5.dp).clip(CircleShape).background(flexStyle.accentFill.copy(alpha = 0.85f)))
                 Text(
-                    deltaText,
+                    title.uppercase(),
                     fontFamily = mono,
                     fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    color = when (deltaPositive) {
-                        true -> Color(0xFF34D399)
-                        false -> MaterialTheme.colorScheme.onSurfaceVariant
-                        null -> signalInk()
-                    }
+                    lineHeight = 11.sp,
+                    letterSpacing = 0.55.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
+            }
+            if (deltaText.isNotBlank()) {
+                Spacer(Modifier.width(6.dp))
+                val deltaColor = when (deltaPositive) {
+                    true -> Color(0xFF34D399)
+                    false -> MaterialTheme.colorScheme.onSurfaceVariant
+                    null -> signalInk()
+                }
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(deltaColor.copy(alpha = 0.14f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        deltaText,
+                        fontFamily = mono,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        color = deltaColor
+                    )
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -194,8 +239,9 @@ private fun FlexMetricTile(
             Text(
                 value,
                 fontFamily = LocalTamoType.current.heading,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-0.5).sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -234,63 +280,166 @@ private fun FlexOverviewTab(
     FlexWindowSelector(window, onWindowChange)
 
     // Hero Summary Spotlight Card (subtle Nothing-OS gradient surface)
+    val flexStyle = LocalTamoFlexTheme.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val heroGrad = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF17171B), Color(0xFF101014)))
+        Brush.verticalGradient(listOf(flexStyle.cardSurface, flexStyle.cardLow))
     } else {
         Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainer))
     }
+    val heroShape = flexCardShape()
 
-    Column(
+    Box(
         Modifier
             .fillMaxWidth()
-            .clip(IndustrialShape)
+            .clip(heroShape)
             .background(heroGrad)
-            .border(1.dp, if (overview.totalSessions > 0) Signal.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant, IndustrialShape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .border(flexStyle.borderWidth, if (overview.totalSessions > 0) flexStyle.accentFill.copy(alpha = 0.52f) else MaterialTheme.colorScheme.outlineVariant, heroShape)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Kicker("WEEKLY & ${window.label.uppercase()} SUMMARY", red = true)
-            StatusPill("${overview.currentStreakDays}D STREAK", active = overview.currentStreakDays > 0)
-        }
-
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            val goalTarget = overview.weeklyGoalTarget.coerceAtLeast(1)
-            val goalFrac = (overview.weeklyGoalCompleted.toFloat() / goalTarget).coerceIn(0f, 1f)
-            val distTargetKm = s.weeklyTargets.kilometres.takeIf { it > 0.0 } ?: 10.0
-            val distFrac = (overview.totalDistanceKm / distTargetKm).toFloat().coerceIn(0f, 1f)
-            FlexActivityRingsGauge(
-                workoutGoalFrac = goalFrac,
-                moveDistFrac = distFrac,
-                streakDays = overview.currentStreakDays,
-                centerTitle = "${overview.weeklyGoalCompleted}/${overview.weeklyGoalTarget}",
-                centerSub = "WEEK GOAL"
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Stat(overview.totalSessions.toString(), "SESSIONS COMPLETED")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Stat(clock(overview.totalDurationSec), "DURATION", modifier = Modifier.weight(1f))
-                    Stat(dDist(overview.walkingDistanceKm + overview.joggingDistanceKm), "WALK+JOG", distUnit, modifier = Modifier.weight(1f))
+        if (isDark) {
+            Canvas(Modifier.matchParentSize()) {
+                val step = 16.dp.toPx()
+                val dot = 0.85.dp.toPx()
+                val c = Color.White.copy(alpha = 0.045f)
+                var yy = step * 0.6f
+                while (yy < size.height) {
+                    var xx = step * 0.6f
+                    while (xx < size.width) {
+                        drawCircle(c, dot, androidx.compose.ui.geometry.Offset(xx, yy))
+                        xx += step
+                    }
+                    yy += step
                 }
             }
         }
-
-        DotDivider()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("EST. CALORIES BURNED", fontFamily = mono, fontSize = 9.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    "~${overview.estimatedCaloriesKcal} kcal (estimate)",
-                    fontFamily = mono,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Kicker("WEEKLY & ${window.label.uppercase()} SUMMARY", red = true)
+                StatusPill("${overview.currentStreakDays}D STREAK", active = overview.currentStreakDays > 0)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(overview.highlightLabel, fontFamily = mono, fontSize = 9.sp, color = signalInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(overview.highlightValue, fontFamily = LocalTamoType.current.heading, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                val goalTarget = overview.weeklyGoalTarget.coerceAtLeast(1)
+                val goalFrac = (overview.weeklyGoalCompleted.toFloat() / goalTarget).coerceIn(0f, 1f)
+                val distTargetKm = s.weeklyTargets.kilometres.takeIf { it > 0.0 } ?: 10.0
+                val distFrac = (overview.totalDistanceKm / distTargetKm).toFloat().coerceIn(0f, 1f)
+                FlexActivityRingsGauge(
+                    workoutGoalFrac = goalFrac,
+                    moveDistFrac = distFrac,
+                    streakDays = overview.currentStreakDays,
+                    centerTitle = "${overview.weeklyGoalCompleted}/${overview.weeklyGoalTarget}",
+                    centerSub = "WEEK GOAL"
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Stat(overview.totalSessions.toString(), "SESSIONS COMPLETED")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Stat(clock(overview.totalDurationSec), "DURATION", modifier = Modifier.weight(1f))
+                        Stat(dDist(overview.walkingDistanceKm + overview.joggingDistanceKm), "WALK+JOG", distUnit, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            DotDivider()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("EST. CALORIES BURNED", fontFamily = mono, fontSize = 9.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "~${overview.estimatedCaloriesKcal} kcal (est.)",
+                        fontFamily = mono,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text(overview.highlightLabel, fontFamily = mono, fontSize = 9.sp, color = signalInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(overview.highlightValue, fontFamily = LocalTamoType.current.heading, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+
+    // Instant "READY TO FLEX" Live Card Showcase & 1-Tap Gym-Ready Launchers (Auto-detected from Today's Schedule / Activity)
+    val todayFlex = remember(s.savedWorkouts.size, s.savedActivities.size, s.plans.size, s.restDays.size, s.workoutActive, s.workoutName) {
+        s.resolveTodayFlex()
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(heroShape)
+            .background(if (isDark) flexStyle.cardSurface else MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(flexStyle.borderWidth, MaterialTheme.colorScheme.outlineVariant, heroShape)
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .width(96.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .border(1.dp, flexStyle.accentFill.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                .clickable {
+                    s.applyFlexTodayAuto()
+                    n.go(Route.Share)
+                }
+        ) {
+            FlexCardArtwork(s = s, interactive = false)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Kicker("${todayFlex.badge} · ${todayFlex.label.uppercase()}", red = true)
+            Text(
+                "Pose in the mirror with unobstructed stats, or share a clean card.",
+                fontSize = 12.sp,
+                lineHeight = 16.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    "Mirror Pose" to {
+                        s.applyFlexTodayAuto()
+                        s.applyFlexPreset(BuiltInFlexPresets.first { it.id == "preset_mirror_flex" })
+                        s.shareOverlayAnchor = "Left"
+                        n.go(Route.Share)
+                    },
+                    "Card Only" to {
+                        val m = s.applyFlexTodayAuto()
+                        val presetId = if (m.isRestDay) "preset_rest_day" else "preset_journal_noir"
+                        s.applyFlexPreset(BuiltInFlexPresets.first { it.id == presetId })
+                        n.go(Route.Share)
+                    },
+                    "Strava" to {
+                        val act = s.savedActivities.firstOrNull()
+                        val route = act?.routePoints?.takeIf { it.size >= 2 }?.let { ShareRoute(listOf(it)) }
+                        if (act != null) s.prepareFlexShare("Outdoor activity", act.id, route)
+                        else s.applyFlexTodayAuto()
+                        s.applyFlexPreset(BuiltInFlexPresets.first { it.id == "preset_strava_route" })
+                        n.go(Route.Share)
+                    },
+                    "Rest Day" to {
+                        s.applyFlexQuickDay(FlexQuickDayOptions.first { it.id == "rest" })
+                        s.applyFlexPreset(BuiltInFlexPresets.first { it.id == "preset_rest_day" })
+                        n.go(Route.Share)
+                    }
+                ).forEach { (label, action) ->
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            .clickable(onClick = action)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(label.uppercase(), fontFamily = mono, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
             }
         }
     }
@@ -552,19 +701,53 @@ private fun FlexWorkoutsTab(
         FlexInteractiveLineChart(chartVals, chartLabels, chartUnit, showEmptyNotice = "Save working sets for ${stats.exercise.displayName()} to graph progression.")
     }
 
-    // Muscle Group Stimulus Heatmap (All 9 requested regions!)
+    // Muscle Group Stimulus Heatmap (Interactive Anatomical Front + Back Map!)
     Section("Muscle Group Stimulus", "Detailed view", index = "01") { n.go(Route.Muscles) }
     val heatData = remember(window, s.savedWorkouts.size) { s.computeMuscleHeatMap(window) }
+    val heatByRegion = remember(heatData) { heatData.associateBy { it.region } }
+    val femaleFlex = remember(s.gender, s.exerciseAthlete) {
+        s.exerciseAthlete == ExerciseAthleteVariant.Female || s.gender.equals("Female", ignoreCase = true)
+    }
     var selectedRegion by remember { mutableStateOf(FlexMuscleRegion.Chest) }
-    var showBackBody by remember { mutableStateOf(false) }
 
     Panel {
-        FlexMuscleHeatmapViewer(
-            regions = heatData,
+        val activeFinish = FlexAnatomyFinish.fromId(s.flexAnatomyFinish)
+        val activeBuild = FlexAnatomyBuild.fromId(s.flexAnatomyBuild)
+        val resolvedHubFemale = activeBuild.resolveFemale(femaleFlex)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            AnatomySegmentedSwitch(
+                options = listOf(
+                    "Sculpted" to (activeFinish == FlexAnatomyFinish.Sculpted),
+                    "Wire" to (activeFinish == FlexAnatomyFinish.Wireframe),
+                    "Mono" to (activeFinish == FlexAnatomyFinish.Monochrome)
+                ),
+                onSelectIndex = { idx ->
+                    s.flexAnatomyFinish = when (idx) {
+                        1 -> FlexAnatomyFinish.Wireframe.id
+                        2 -> FlexAnatomyFinish.Monochrome.id
+                        else -> FlexAnatomyFinish.Sculpted.id
+                    }
+                }
+            )
+            AnatomySegmentedSwitch(
+                options = listOf("M" to !resolvedHubFemale, "F" to resolvedHubFemale),
+                onSelectIndex = { idx -> s.flexAnatomyBuild = if (idx == 0) "Male" else "Female" }
+            )
+        }
+        AnatomicalDualBodyMapCard(
+            title = "MUSCLE STIMULUS MAP",
+            subtitleTag = "[ ${window.shortLabel} · ${if (resolvedHubFemale) "FEMALE" else "MALE"} ]",
+            caption = "",
+            female = resolvedHubFemale,
+            mode = MuscleMapVisualMode.StimulusHeatmap,
+            visualState = AnatomicalMuscleVisualState(heatData = heatByRegion),
             selectedRegion = selectedRegion,
-            showBack = showBackBody,
-            onToggleView = { showBackBody = it },
-            onSelectRegion = { selectedRegion = it }
+            highlightPrimaryRed = true,
+            darkCard = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+            anatomyFinish = activeFinish,
+            showStriations = s.flexAnatomyFibers,
+            buildOverride = activeBuild,
+            onSelectRegion = { reg, _ -> selectedRegion = reg }
         )
         val regionDatum = heatData.firstOrNull { it.region == selectedRegion }
         DotDivider()
@@ -636,7 +819,7 @@ private fun FlexActivitiesTab(
         if (walkKm + jogKm > 0.0) {
             Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant)) {
                 if (walkFrac > 0f) Box(Modifier.fillMaxHeight().weight(walkFrac.coerceAtLeast(0.05f)).background(Color(0xFF34D399)))
-                if (1f - walkFrac > 0f) Box(Modifier.fillMaxHeight().weight((1f - walkFrac).coerceAtLeast(0.05f)).background(Signal))
+                if (1f - walkFrac > 0f) Box(Modifier.fillMaxHeight().weight((1f - walkFrac).coerceAtLeast(0.05f)).background(flexAccentFill()))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Walk ${(walkFrac * 100).roundToInt()}%", fontFamily = mono, fontSize = 10.sp, color = Color(0xFF34D399))
@@ -861,7 +1044,7 @@ private fun FlexRoutesTab(s: PrototypeState, n: Navigator) {
                             value = replayFrac,
                             onValueChange = { replayPlaying = false; replayFrac = it },
                             modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(thumbColor = Signal, activeTrackColor = Signal)
+                            colors = SliderDefaults.colors(thumbColor = flexAccentFill(), activeTrackColor = flexAccentFill())
                         )
                     }
                 } else {
@@ -919,12 +1102,8 @@ private fun FlexRoutesTab(s: PrototypeState, n: Navigator) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Secondary("Share route card", Modifier.weight(1f)) {
-                    s.shareSource = "Outdoor activity"
-                    s.shareSessionId = selectedAct.id
-                    s.shareRoute = selectedAct.routePoints.takeIf { it.size >= 2 }?.let { ShareRoute(listOf(it)) }
-                    s.shareRouteVisible = analytics.hasGpsTrack
-                    s.shareTemplateEnabled = true
-                    if (analytics.hasGpsTrack) s.shareLayout = "Grid"
+                    val realRoute = selectedAct.routePoints.takeIf { it.size >= 2 }?.let { ShareRoute(listOf(it)) }
+                    s.prepareFlexShare("Outdoor activity", selectedAct.id, realRoute)
                     n.go(Route.Share)
                 }
                 Secondary("Edit details", Modifier.weight(1f)) { n.go(Route.HistoryDetail, selectedAct.id) }
@@ -1045,7 +1224,7 @@ private fun FlexBodyTab(s: PrototypeState, n: Navigator) {
                             Kicker(tag, red = tag == "AFTER")
                             val bmp = s.progressPhotos[lbl]
                             if (bmp != null) Image(bmp, lbl, Modifier.fillMaxWidth().height(180.dp).clip(TileShape), contentScale = ContentScale.Crop)
-                            else SamplePhoto(Modifier.fillMaxWidth().height(180.dp).clip(TileShape))
+                            else MissingProgressPhotoFrame("Photo unavailable", "Not found on device.", Modifier.fillMaxWidth().height(180.dp).clip(TileShape))
                             Text(lbl, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -1115,9 +1294,9 @@ private fun FlexAchievementsTab(s: PrototypeState, n: Navigator) {
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(IndustrialShape)
+                            .clip(flexCardShape())
                             .background(if (snap.unlocked) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow)
-                            .border(if (snap.unlocked) 1.2.dp else 1.dp, if (snap.unlocked) rCol.copy(alpha = 0.72f) else MaterialTheme.colorScheme.outlineVariant, IndustrialShape)
+                            .border(if (snap.unlocked) 1.2.dp else 1.dp, if (snap.unlocked) rCol.copy(alpha = 0.72f) else MaterialTheme.colorScheme.outlineVariant, flexCardShape())
                             .clickable {
                                 if (snap.unlocked && s.sound) runCatching { playWorkoutBeep() }
                                 n.go(Route.Achievement, def.id)
@@ -1178,7 +1357,7 @@ private fun FlexRecordsTab(s: PrototypeState, n: Navigator) {
 
     Section("Create Flex Story Card", index = "01")
     Primary("Open TAMO / FLEX Card Studio", signal = true) {
-        s.shareTemplateEnabled = true
+        s.applyFlexTodayAuto()
         n.go(Route.Share)
     }
 }

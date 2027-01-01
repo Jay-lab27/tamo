@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -22,6 +23,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
@@ -162,6 +164,61 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 TextButton(onClick={s.resetRoutineToDefault(r.name);swapIndex=-1;n.notify("Restored default exercises")},modifier=Modifier.heightIn(min=48.dp)) {
                     Text("Reset to original template",fontSize=12.sp)
                 }
+            }
+            val routineExercises = r.exercises.mapNotNull { name -> s.exercises.find { it.name == name } }
+            val routineMapping = remember(r.exercises, s.exercises.size) { routineAnatomyMapping(routineExercises) }
+            val routineFemale = remember(s.gender, s.exerciseAthlete) {
+                s.exerciseAthlete == ExerciseAthleteVariant.Female || s.gender.equals("Female", ignoreCase = true)
+            }
+            var showRoutineMap by remember(r.name) { mutableStateOf(false) }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(TileShape)
+                    .background(Color(0xFF0E0F13))
+                    .border(1.dp, Color.White.copy(alpha = 0.13f), TileShape)
+                    .clickable { showRoutineMap = !showRoutineMap }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AnatomicalSilhouetteStripPreview(routineFemale, routineMapping)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("MUSCLE COVERAGE", fontFamily = LocalTamoType.current.mono, fontSize = 9.5.sp, letterSpacing = 1.sp, color = signalInk(), fontWeight = FontWeight.Bold)
+                    Text(
+                        routineMapping.primaryLabel.ifBlank { r.focus },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    if (showRoutineMap) "Hide ▲" else "Inspect ▼",
+                    fontFamily = LocalTamoType.current.mono,
+                    fontSize = 10.sp,
+                    color = Color(0xFFA0A0AA)
+                )
+            }
+            AnimatedVisibility(visible = showRoutineMap) {
+                ExerciseTargetAnatomyCard(
+                    title = "ROUTINE MUSCLE COVERAGE",
+                    mapping = routineMapping,
+                    female = routineFemale,
+                    onSelectBuild = { picked -> s.flexAnatomyBuild = picked.id },
+                    onInspectRegion = { reg ->
+                        val arg = when (reg) {
+                            FlexMuscleRegion.Abs -> "Core"
+                            FlexMuscleRegion.Quadriceps -> "Quads"
+                            FlexMuscleRegion.Arms -> "Biceps"
+                            else -> reg.title
+                        }
+                        n.go(Route.MuscleDetail, arg)
+                    }
+                )
             }
             Section("The session")
             r.exercises.forEachIndexed{i,name->
@@ -490,6 +547,26 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 }
             }
             ExerciseDemonstration(e,s.workoutExercises.indexOf(e.name).takeIf{it>=0}?.let{s.workoutExercises.getOrNull(it+1)}?.let{next->s.exercises.find{it.name==next}})
+            val exerciseMapping = remember(e.name, e.muscle) { exerciseAnatomyMapping(e.name, e.muscle) }
+            val femaleProfile = remember(s.gender, s.exerciseAthlete) {
+                s.exerciseAthlete == ExerciseAthleteVariant.Female || s.gender.equals("Female", ignoreCase = true)
+            }
+            ExerciseTargetAnatomyCard(
+                title = if (e.purpose() == ExercisePurpose.Cooldown) "STRETCH FOCUS MAP" else "TARGET MUSCLES",
+                mapping = exerciseMapping,
+                female = femaleProfile,
+                cooldownFocus = e.purpose() == ExercisePurpose.Cooldown,
+                onSelectBuild = { picked -> s.flexAnatomyBuild = picked.id },
+                onInspectRegion = { reg ->
+                    val arg = when (reg) {
+                        FlexMuscleRegion.Abs -> "Core"
+                        FlexMuscleRegion.Quadriceps -> "Quads"
+                        FlexMuscleRegion.Arms -> "Biceps"
+                        else -> reg.title
+                    }
+                    n.go(Route.MuscleDetail, arg)
+                }
+            )
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 Secondary(if(e.name in s.favorites)"Favorited ✓" else "Favorite",Modifier.weight(1f)){if(e.name in s.favorites)s.favorites.remove(e.name) else s.favorites.add(e.name)}
                 Secondary(if(e.name in s.routineExercises)"In draft routine" else "Add to routine",Modifier.weight(1f)){
@@ -514,13 +591,6 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 Panel {
                     Kicker("KEEP AN EYE ON", red = true)
                     Text(guide.mistakes,color=MaterialTheme.colorScheme.onSurfaceVariant,lineHeight=22.sp)
-                    muscleTargetsFor(e.name)?.let{targets->
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                        Kicker(if(e.purpose()==ExercisePurpose.Cooldown)"STRETCH FOCUS" else "MUSCLES WORKED")
-                        Text("${if(e.purpose()==ExercisePurpose.Cooldown)"Focus" else "Primary"} · ${targets.primaryLabel()}",lineHeight=22.sp)
-                        if(targets.supporting.isNotEmpty())Text("Supporting · ${targets.supportingLabel()}",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        if(targets.emphasis.isNotBlank())Text(targets.emphasis,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                 }
                 val vars = listOfNotNull(guide.easier?.takeIf{it!=e.name}?.let{"Easier variation" to it},guide.harder?.takeIf{it!=e.name}?.let{"Next variation" to it})
                 if (vars.isNotEmpty()) Disclosure("Variations") {
@@ -676,8 +746,11 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                         }
                         Column(Modifier.weight(1f).clickable{collapsedExercises[name]=!collapsed},verticalArrangement=Arrangement.spacedBy(2.dp)){
                             Text(exercise.displayName(),fontFamily=LocalTamoType.current.heading,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
-                            val kindLabel = when(tracking){SetTracking.Seconds->if(exercise.staticHold())"HOLD" else "TIMED";SetTracking.Reps->if(exercise.equipment=="Resistance bands")"BAND REPS" else "BODYWEIGHT";else->"WEIGHTED"}
-                            Kicker("$kindLabel · $doneCount/${setRows.size} SETS", red = doneCount == setRows.size && setRows.isNotEmpty())
+                            val primaryTarget = remember(name, exercise.muscle) {
+                                muscleTargetsFor(name)?.primary?.firstOrNull()?.label ?: exercise.muscle
+                            }
+                            val kindLabel = when(tracking){SetTracking.Seconds->if(exercise.staticHold())"HOLD" else "TIMED";SetTracking.Reps->if(exercise.equipment=="Resistance bands")"BAND" else "BW";else->"WEIGHTED"}
+                            Kicker("$kindLabel · ${primaryTarget.uppercase()} · $doneCount/${setRows.size} SETS", red = doneCount == setRows.size && setRows.isNotEmpty())
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
@@ -878,16 +951,63 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                         Kicker("XP EARNED",red=true)
                         Stat("+$reward",if(s.workoutSaved)"ADDED" else "ON SAVE","XP",large=true)
                         val displayXp = if (s.workoutSaved) s.xp else s.xp + s.workoutReward
-                        Progress(displayXp / s.xpTarget.toFloat())
+                        Progress((displayXp / s.xpTarget.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f))
                     }
                     Box(Modifier.width(104.dp)){Avatar(s.appearance,132.dp,motion=com.example.tamo.character.CharacterMotion.Celebrate,interactive=!s.reducedMotion)}
                 }
             }
             val estKcal = SavedWorkout(s.workoutName, s.sessionSeconds, "", emptyMap(), "", 0L, s.volumeExact, 0).estimatedKcal(s.bodyWeightKg())
             val doneUnit = normalizeWeightUnit(s.weightUnit)
-            Panel {StatPair(clock(s.sessionSeconds),"DURATION",if(s.weightedSession)"${formatVolume(s.volumeExact, doneUnit)} $doneUnit" else if(s.timedSession)clock(s.completedHoldSeconds) else "${s.completedRepetitions} reps",if(s.weightedSession)"VOLUME" else if(s.timedSession)"HOLD TIME" else "COMPLETED REPS");StatPair(s.completedSets.toString(),"COMPLETED SETS",s.workoutExercises.size.toString(),"EXERCISES");HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.55f));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Kicker("EST. CALORIE BURN");Text("~${estKcal} kcal",fontFamily=LocalTamoType.current.mono,fontSize=12.sp,fontWeight=FontWeight.SemiBold)}}
-            if(s.completedHoldSeconds>0)Text("Timed work · ${s.completedHoldSeconds} seconds. Carry duration is excluded from repetition-based volume.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            WorkoutSummaryExtras(s, n)
+            val journalPhotos = remember(s.progressPhotos.size, s.pendingWorkoutPhotoLabels.size, s.savedWorkouts.firstOrNull()?.id) {
+                val activeId = if (s.workoutSaved) s.savedWorkouts.firstOrNull()?.id.orEmpty() else ""
+                val labels = if (activeId.isNotBlank()) s.workoutPhotoMap[activeId].orEmpty() else s.pendingWorkoutPhotoLabels.toList()
+                labels.firstOrNull()?.let { s.progressPhotos[it] }
+            }
+            val previewWorkout = if (s.workoutSaved) s.savedWorkouts.firstOrNull() else SavedWorkout(
+                title = s.workoutName,
+                duration = s.sessionSeconds,
+                notes = s.workoutNotes,
+                sets = s.workoutExercises.associateWith { exName ->
+                    val ex = s.exercises.find { it.name == exName }
+                    s.sets[exName].orEmpty().filter { it.done && it.validFor(ex) }
+                }.filterValues { it.isNotEmpty() },
+                timestamp = epochMillis(),
+                volumeKg = s.volumeExact
+            )
+            if (previewWorkout != null && previewWorkout.sets.isNotEmpty()) {
+                val journalSummary = remember(previewWorkout, s.savedWorkouts.size, s.weightUnit) {
+                    s.computeWorkoutJournalSummary(previewWorkout)
+                }
+                val female = s.exerciseAthlete == ExerciseAthleteVariant.Female || s.gender.equals("Female", ignoreCase = true)
+                EditorialWorkoutRecapCard(
+                    workoutTitle = previewWorkout.title,
+                    timestampMs = previewWorkout.timestamp,
+                    durationSec = previewWorkout.duration,
+                    journal = journalSummary,
+                    athleteName = s.name,
+                    weightUnit = s.weightUnit,
+                    attachedPhoto = journalPhotos,
+                    darkCard = true,
+                    compactBodyPreview = true,
+                    female = female,
+                    estKcal = estKcal,
+                    holdSeconds = s.completedHoldSeconds
+                )
+                WorkoutSummaryExtras(s, n)
+                val targetPhotoArg = if (s.workoutSaved) "workout:${previewWorkout.id}" else "workout:pending"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Secondary(if (journalPhotos != null) "Retake gym photo" else "Add gym photo", Modifier.weight(1f)) {
+                        n.go(Route.Camera, targetPhotoArg)
+                    }
+                    if (journalSummary.prsCount > 0) {
+                        StatusPill("${journalSummary.prsCount} NEW PR", active = true)
+                    }
+                }
+            } else {
+                Panel {StatPair(clock(s.sessionSeconds),"DURATION",if(s.weightedSession)"${formatVolume(s.volumeExact, doneUnit)} $doneUnit" else if(s.timedSession)clock(s.completedHoldSeconds) else "${s.completedRepetitions} reps",if(s.weightedSession)"VOLUME" else if(s.timedSession)"HOLD TIME" else "COMPLETED REPS");StatPair(s.completedSets.toString(),"COMPLETED SETS",s.workoutExercises.size.toString(),"EXERCISES");HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.55f));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Kicker("EST. CALORIE BURN");Text("~${estKcal} kcal",fontFamily=LocalTamoType.current.mono,fontSize=12.sp,fontWeight=FontWeight.SemiBold)}}
+                if(s.completedHoldSeconds>0)Text("Timed work · ${s.completedHoldSeconds} seconds. Carry duration is excluded from repetition-based volume.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                WorkoutSummaryExtras(s, n)
+            }
             if (!s.workoutSaved) SaveWorkoutActions(s, n)
             if (s.workoutSaved) ShareSavedWorkout(s, n)
         }
@@ -1433,11 +1553,7 @@ internal fun SavedWorkoutActions(s: PrototypeState, n: Navigator) {
 internal fun ShareSavedWorkout(s: PrototypeState, n: Navigator) {
     val saved = s.savedWorkouts.firstOrNull() ?: return
     Secondary("Share workout") {
-        s.shareSource = "Workout"
-        s.shareSessionId = saved.id
-        s.shareRoute = null
-        s.shareRouteVisible = false
-        s.shareTemplateEnabled = true
+        s.prepareFlexShare("Workout", saved.id)
         n.go(Route.Share)
     }
 }
@@ -1551,6 +1667,9 @@ fun ExerciseSwapSheet(
 
 @Composable
 fun ExerciseLibraryRow(e:Exercise,action:String,onPreview:()->Unit,onClick:()->Unit) {
+    val targetLine = remember(e.name, e.muscle) {
+        muscleTargetsFor(e.name)?.primaryLabel()?.takeIf { it.isNotBlank() } ?: e.muscle
+    }
     Row(
         Modifier.fillMaxWidth().clip(TileShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
@@ -1562,8 +1681,14 @@ fun ExerciseLibraryRow(e:Exercise,action:String,onPreview:()->Unit,onClick:()->U
         ExerciseThumbnail(e,Modifier.size(42.dp))
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
             Text(e.displayName(),fontWeight=FontWeight.SemiBold,fontSize=15.sp)
-            Text("${e.muscle} · ${e.equipmentLabel()}",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Kicker(if(e.animationSpec()!=null)"ANIMATED GUIDE" else "CUSTOM")
+            Text(
+                "$targetLine · ${e.equipmentLabel()}",
+                fontSize=12.sp,
+                color=MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines=1,
+                overflow=TextOverflow.Ellipsis
+            )
+            Kicker(if(e.animationSpec()!=null)"3D GUIDE · ${e.muscle.uppercase()}" else "CUSTOM · ${e.muscle.uppercase()}", red = e.animationSpec()!=null)
         }
         if(action=="How to")Glyph("chevron",Modifier.size(14.dp))
         else TextButton(onClick=onClick,modifier=Modifier.heightIn(min=48.dp)){Text(action,fontSize=12.sp,fontWeight=FontWeight.SemiBold)}

@@ -12,6 +12,8 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.graphics.Color
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -139,15 +141,52 @@ fun MovementPage(screen: Screen,s: PrototypeState,n: Navigator) {
             val tracker = LocalLocationTracker.current
             val imperial = s.units == "Imperial"
             val distUnit = if (imperial) "mi" else "km"
-            Kicker("ACTIVITY SUMMARY",red=true);Heading(s.activityType,"Review or adjust your numbers before saving.")
+            val isHiking = s.activityType == "Hiking"
+            val liveHikeMeta = remember(tracker.points.size, tracker.elevationGainM, tracker.altitudeSource) {
+                tracker.currentHikeTelemetryMeta()
+            }
+            Kicker(if (isHiking) "HIKE SUMMARY" else "ACTIVITY SUMMARY", red = true)
+            Heading(s.activityType, if (isHiking) "Review trail distance, elevation climb & pace before saving." else "Review or adjust your numbers before saving.")
             val valid=s.activityMetric.isBlank()||definition.metric==ActivityMetric.Time||definition.parseMetric(s.activityMetric)!=null
             val preview=SavedActivity("",s.activityType,s.activitySeconds,definition.parseMetric(s.activityMetric),s.activityNotes,0, routePoints = tracker.points)
             val routeAnalytics = remember(preview, s.units) { s.computeRouteAnalytics(preview) }
+            val hikeAnalytics = remember(preview, liveHikeMeta, s.units) {
+                if (isHiking) {
+                    val tempState = s
+                    tempState.activityHikeMeta[""] = liveHikeMeta ?: HikeTelemetryMeta()
+                    val res = tempState.computeHikeAnalytics(preview)
+                    tempState.activityHikeMeta.remove("")
+                    res
+                } else null
+            }
             Panel(dark = true, accent = tracker.points.size >= 2) {
-                StatPair(clock(s.activitySeconds),"ACTIVE TIME",preview.estimatedKcal(s.bodyWeightKg()).toString(),"EST. KCAL")
-                if (routeAnalytics.distanceKm > 0.0) {
-                    val dVal = if (imperial) routeAnalytics.distanceKm * 0.621371 else routeAnalytics.distanceKm
+                val estKcal = preview.estimatedKcal(s.bodyWeightKg(), liveHikeMeta)
+                StatPair(clock(s.activitySeconds),"ACTIVE TIME",estKcal.toString(),"EST. KCAL")
+                val shownDistKm = hikeAnalytics?.distanceKm ?: routeAnalytics.distanceKm
+                if (shownDistKm > 0.0) {
+                    val dVal = if (imperial) shownDistKm * 0.621371 else shownDistKm
                     StatPair(shareDistance(dVal), "DISTANCE ($distUnit)", routeAnalytics.avgPaceText, if (routeAnalytics.hasTimedSplits) "AVG PACE · FAST ${routeAnalytics.fastestSplitText}" else "AVERAGE PACE")
+                }
+                if (hikeAnalytics != null) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Kicker("ELEVATION & GRADIENT", red = true)
+                        StatusPill(hikeAnalytics.altitudeSource.badge, active = hikeAnalytics.hasElevationData)
+                    }
+                    if (hikeAnalytics.hasElevationData) {
+                        StatPair("+${hikeAnalytics.elevationGainM.roundToInt()} m", "ELEV GAIN", "-${hikeAnalytics.elevationLossM.roundToInt()} m", "ELEV LOSS")
+                        val altSpan = if (hikeAnalytics.maxAltitudeM != null && hikeAnalytics.minAltitudeM != null) {
+                            "${hikeAnalytics.minAltitudeM.roundToInt()}–${hikeAnalytics.maxAltitudeM.roundToInt()} m"
+                        } else "—"
+                        StatPair(altSpan, "ALTITUDE RANGE", "${number(hikeAnalytics.avgGradientPct)}% / ${number(hikeAnalytics.maxGradientPct)}%", "AVG / MAX GRADE")
+                        StatPair("${hikeAnalytics.verticalAscentMph.roundToInt()} m/h", "ASCENT SPEED", "${number(hikeAnalytics.totalUphillKm)} / ${number(hikeAnalytics.totalDownhillKm)} km", "UP / DOWN")
+                    } else {
+                        Text(
+                            "GPS elevation was unavailable during this hike. Distance, pace, and estimated climb calories remain recorded.",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             if (tracker.points.size >= 2) {
@@ -174,6 +213,13 @@ fun MovementPage(screen: Screen,s: PrototypeState,n: Navigator) {
                         Secondary(if (replayPlaying) "Pause" else "Replay route", Modifier.width(140.dp)) { replayPlaying = !replayPlaying }
                     }
                 }
+                if (hikeAnalytics != null && hikeAnalytics.profilePoints.size >= 2) {
+                    InteractiveElevationProfileChart(
+                        profilePoints = hikeAnalytics.profilePoints,
+                        imperial = imperial,
+                        altitudeSource = hikeAnalytics.altitudeSource
+                    )
+                }
                 if (routeAnalytics.splits.isNotEmpty()) {
                     Panel(compact = true) {
                         Kicker("SPLITS PER KILOMETER", red = true)
@@ -185,10 +231,12 @@ fun MovementPage(screen: Screen,s: PrototypeState,n: Navigator) {
                         }
                     }
                 }
-                routeAnalytics.elevation?.let { ele ->
-                    Panel(compact = true) {
-                        Kicker("ELEVATION (+${ele.gainM.toInt()}M GAIN)", red = true)
-                        FlexInteractiveLineChart(ele.samplesM, ele.samplesM.indices.map { "${it + 1}" }, "m", heightDp = 110)
+                if (hikeAnalytics == null) {
+                    routeAnalytics.elevation?.let { ele ->
+                        Panel(compact = true) {
+                            Kicker("ELEVATION (+${ele.gainM.toInt()}M GAIN)", red = true)
+                            FlexInteractiveLineChart(ele.samplesM, ele.samplesM.indices.map { "${it + 1}" }, "m", heightDp = 110)
+                        }
                     }
                 }
             }
@@ -230,14 +278,11 @@ fun MovementPage(screen: Screen,s: PrototypeState,n: Navigator) {
             if(!valid)Text("Correct the measurement or leave it blank.",color=MaterialTheme.colorScheme.error)
             Primary(if(s.activitySaved)"Saved · back to Move" else "Save activity",enabled=valid&&s.activitySeconds>0,signal=true){if(s.activitySaved||s.saveActivity(routePoints=tracker.points)){tracker.reset();n.root(Route.Move);n.notify("Activity saved on this device")}}
             Secondary(if (s.activitySaved) "Share session" else "Save & share session",enabled=valid&&s.activitySeconds>0){
-                if(!s.activitySaved)s.saveActivity(routePoints=tracker.points)
+                if(!s.activitySaved)s.saveActivity(routePoints=tracker.points,hikeMeta=tracker.currentHikeTelemetryMeta())
                 val latest=s.savedActivities.firstOrNull()
                 s.shareSource="Outdoor activity";s.shareSessionId=latest?.id.orEmpty()
                 val realRoute = tracker.points.takeIf { it.size >= 2 }?.let { ShareRoute(listOf(it)) } ?: latest?.routePoints?.takeIf { it.size >= 2 }?.let { ShareRoute(listOf(it)) }
-                s.shareRoute = realRoute
-                s.shareRouteVisible = realRoute != null
-                s.shareTemplateEnabled = true
-                if (realRoute != null) s.shareLayout = "Grid"
+                s.prepareFlexShare("Outdoor activity", latest?.id.orEmpty(), realRoute)
                 tracker.reset()
                 n.go(Route.Share)
             }
@@ -300,40 +345,74 @@ fun MovementPage(screen: Screen,s: PrototypeState,n: Navigator) {
 fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
     when(screen.route) {
         Route.Strength -> {
-            Heading("Stronger over time.","Saved working sets and actual logged records.")
+            Heading("Stronger over time.","Tested 1RM, estimated 1RM & progression from completed sets.")
             Chips(listOf("Week","Month","Year","Lifetime"),s.period){s.period=it}
             Kicker(periodLabel(s.period));val logs=s.periodWorkouts(s.period)
             val wUnit = normalizeWeightUnit(s.weightUnit)
             Stat(formatVolume(logs.sumOf{it.volumeKg}, wUnit),"COMPLETED LOAD VOLUME",wUnit,large=true)
-            Text("Volume includes recorded completed loads and repetitions.",fontSize=12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Estimated 1RM (Epley formula) is strictly labeled separately from actual tested 1-rep lifts.",fontSize=12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val records=s.exerciseRecords()
-            Section("All-time personal records")
+            Section("Personal records board")
             if(records.isEmpty())Empty("A new benchmark awaits","Complete and save working sets to establish your own records.")
             else {
-                val topRecords = records.take(4)
+                val topRecords = records.take(5)
                 GroupedPanel {
                     topRecords.forEachIndexed{idx, r->
-                        val detail = buildString{r.bestLoad?.let{append("Best: ${formatLoadWithUnit(it, wUnit)} · ")};append(if(r.bestSeconds>0)"${r.bestSeconds} sec" else "${r.bestReps} reps");append(" · ${r.sessions} sessions")}
+                        val ex = s.exercises.find { it.name == r.name }
+                        val prInfo = remember(r, s.savedWorkouts.size, wUnit) { ex?.let { s.computeExercisePrBreakdown(it) } }
+                        val detail = buildString{
+                            r.bestLoad?.let{append("Max load: ${formatLoadWithUnit(it, wUnit)} · ")}
+                            prInfo?.testedOneRepMaxKg?.let{append("Tested 1RM: ${formatLoadWithUnit(it, wUnit)} · ")}
+                                ?: prInfo?.estimatedOneRepMaxKg?.let{append("Est. 1RM: ~${formatLoadWithUnit(it, wUnit)} · ")}
+                            append(if(r.bestSeconds>0)"${r.bestSeconds}s" else "${r.bestReps} reps")
+                            append(" · ${r.sessions} sessions")
+                        }
                         CompactRow(r.name, detail, "award", divider = idx < topRecords.lastIndex){n.go(Route.ExerciseProgress,r.name)}
                     }
                 }
-                if(records.size > 4) Disclosure("More records (${records.size - 4})") {
+                if(records.size > 5) Disclosure("More records (${records.size - 5})") {
                     GroupedPanel {
-                        val rest = records.drop(4)
+                        val rest = records.drop(5)
                         rest.forEachIndexed{idx, r->
-                            val detail = buildString{r.bestLoad?.let{append("Best: ${formatLoadWithUnit(it, wUnit)} · ")};append(if(r.bestSeconds>0)"${r.bestSeconds} sec" else "${r.bestReps} reps");append(" · ${r.sessions} sessions")}
+                            val ex = s.exercises.find { it.name == r.name }
+                            val prInfo = remember(r, s.savedWorkouts.size, wUnit) { ex?.let { s.computeExercisePrBreakdown(it) } }
+                            val detail = buildString{
+                                r.bestLoad?.let{append("Max load: ${formatLoadWithUnit(it, wUnit)} · ")}
+                                prInfo?.testedOneRepMaxKg?.let{append("Tested 1RM: ${formatLoadWithUnit(it, wUnit)} · ")}
+                                    ?: prInfo?.estimatedOneRepMaxKg?.let{append("Est. 1RM: ~${formatLoadWithUnit(it, wUnit)} · ")}
+                                append(if(r.bestSeconds>0)"${r.bestSeconds}s" else "${r.bestReps} reps")
+                                append(" · ${r.sessions} sessions")
+                            }
                             CompactRow(r.name, detail, "award", divider = idx < rest.lastIndex){n.go(Route.ExerciseProgress,r.name)}
                         }
                     }
                 }
             }
-            Section("Progressive overload")
+            Section("Exercise progression")
             val periodRecordNames = remember(logs) { logs.flatMap { it.sets.keys }.distinct() }.ifEmpty { records.map { it.name } }
             var selected by remember(periodRecordNames, s.period){mutableStateOf(periodRecordNames.firstOrNull().orEmpty())}
             if(periodRecordNames.isNotEmpty()) {
                 ChipStrip(periodRecordNames.take(12),selected){selected=it}
-                val pts = s.exercisePoints(selected, s.period)
                 val exObj = s.exercises.find { it.name == selected }
+                val prBreakdown = remember(selected, s.savedWorkouts.size, wUnit) { exObj?.let { s.computeExercisePrBreakdown(it) } }
+                if (prBreakdown != null) {
+                    Panel(dark = true) {
+                        StatPair(
+                            prBreakdown.heaviestLoadKg?.let { "${formatLoadWithUnit(it, wUnit)} × ${prBreakdown.heaviestReps}" } ?: "${prBreakdown.maxReps} reps",
+                            "HEAVIEST SET",
+                            prBreakdown.testedOneRepMaxKg?.let { "${formatLoadWithUnit(it, wUnit)} (TESTED)" }
+                                ?: prBreakdown.estimatedOneRepMaxKg?.let { "~${formatLoadWithUnit(it, wUnit)} (EST. 1RM)" } ?: "—",
+                            if (prBreakdown.testedOneRepMaxKg != null) "TESTED 1RM" else "ESTIMATED 1RM"
+                        )
+                        StatPair(
+                            "${formatVolume(prBreakdown.bestSessionVolumeKg, wUnit)} $wUnit",
+                            "BEST SESSION VOL",
+                            "Wk ${prBreakdown.weekBestLabel} · Mo ${prBreakdown.monthBestLabel}",
+                            "WEEK / MONTH BEST"
+                        )
+                    }
+                }
+                val pts = s.exercisePoints(selected, s.period)
                 val chartUnit = when (exObj?.tracking()) {
                     SetTracking.Seconds -> "sec"
                     SetTracking.Reps -> "reps"
@@ -341,21 +420,8 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                 }
                 if (pts.isNotEmpty()) {
                     val values = pts.takeLast(12).map { p -> if (p.load > 0) convertKgToDisplayValue(p.load, wUnit) else p.reps.toDouble() }
-                    val accent = MaterialTheme.colorScheme.primary; val grid = MaterialTheme.colorScheme.outlineVariant
-                    val low = values.minOrNull() ?: 0.0; val high = values.maxOrNull() ?: 0.0
-                    Panel {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Kicker("TREND (${pts.size} SESSIONS)")
-                            Text("${number(low)} – ${number(high)} $chartUnit", fontFamily = LocalTamoType.current.mono, fontSize = 11.sp, color = accent)
-                        }
-                        Canvas(Modifier.fillMaxWidth().height(96.dp)) {
-                            val pad = 8.dp.toPx(); val h = size.height - 2 * pad; val w = size.width - 2 * pad
-                            drawLine(grid, Offset(pad, pad + h), Offset(size.width - pad, pad + h), 1.dp.toPx())
-                            val graphPts = values.mapIndexed { i, v -> Offset(if (values.size == 1) size.width / 2 else pad + w * i / (values.size - 1), if (high == low) size.height / 2 else pad + h * (1 - (v - low) / (high - low)).toFloat()) }
-                            graphPts.zipWithNext().forEach { (a, b) -> drawLine(accent, a, b, 2.dp.toPx()) }
-                            graphPts.forEach { drawCircle(accent, 3.dp.toPx(), it) }
-                        }
-                    }
+                    val labels = pts.takeLast(12).map { p -> if (p.workout.timestamp > 0L) shortDay(localDay(p.workout.timestamp)).substringAfter("· ") else "#" }
+                    FlexInteractiveLineChart(values, labels, chartUnit, showEmptyNotice = "Log working sets to chart strength over time.")
                 }
                 Text(s.progressionNote(selected),lineHeight=22.sp)
                 val matchingLogs = logs.filter{it.sets[selected].orEmpty().isNotEmpty()}.take(5)
@@ -409,29 +475,91 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
             Secondary("View activity history"){n.go(Route.History,"Outdoor")}
         }
         Route.Muscles -> {
-            Heading("Balance your effort.","Primary working sets (1.0) plus supporting sets (0.5) by muscle group.")
+            Heading("Anatomical Balance.","Primary working sets (1.0) plus supporting sets (0.5) mapped across your body.")
             var musclePeriod by remember { mutableStateOf("Week") }
-            Chips(listOf("Week", "Month", "Lifetime"), musclePeriod) { musclePeriod = it }
-            val flexWin = when (musclePeriod) { "Month" -> FlexPeriodWindow.D30; "Lifetime" -> FlexPeriodWindow.ALL; else -> FlexPeriodWindow.D7 }
-            var viewBack by remember{mutableStateOf(false)}
-            var selectedRegion by remember { mutableStateOf(FlexMuscleRegion.Chest) }
-            val heatRegions = remember(musclePeriod, s.savedWorkouts.size) { s.computeMuscleHeatMap(flexWin) }
-            Panel {
-                FlexMuscleHeatmapViewer(
-                    regions = heatRegions,
-                    selectedRegion = selectedRegion,
-                    showBack = viewBack,
-                    onToggleView = { viewBack = it },
-                    onSelectRegion = { selectedRegion = it }
+            val profileFemale = remember(s.gender, s.exerciseAthlete) {
+                s.exerciseAthlete == ExerciseAthleteVariant.Female || s.gender.equals("Female", ignoreCase = true)
+            }
+            val activeBuild = FlexAnatomyBuild.fromId(s.flexAnatomyBuild)
+            val resolvedFemale = activeBuild.resolveFemale(profileFemale)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("Week", "Month", "Lifetime").forEach { p ->
+                        ChipPill(p, musclePeriod == p) { musclePeriod = p }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                AnatomySegmentedSwitch(
+                    options = listOf("M" to !resolvedFemale, "F" to resolvedFemale),
+                    onSelectIndex = { idx -> s.flexAnatomyBuild = if (idx == 0) "Male" else "Female" }
                 )
             }
+            val flexWin = when (musclePeriod) { "Month" -> FlexPeriodWindow.D30; "Lifetime" -> FlexPeriodWindow.ALL; else -> FlexPeriodWindow.D7 }
+            var selectedRegion by remember { mutableStateOf(FlexMuscleRegion.Chest) }
+            var inspectedZone by remember { mutableStateOf<AnatomicalZone?>(null) }
+            val heatRegions = remember(musclePeriod, s.savedWorkouts.size) { s.computeMuscleHeatMap(flexWin) }
+            val heatByRegion = remember(heatRegions) { heatRegions.associateBy { it.region } }
+
+            AnatomicalDualBodyMapCard(
+                title = "BODY MAP",
+                subtitleTag = "[ ${musclePeriod.uppercase()} · ${if (resolvedFemale) "FEMALE" else "MALE"} ]",
+                caption = "Bright zones reflect primary training intensity; dimmed zones indicate low/untrained muscles.",
+                female = resolvedFemale,
+                mode = MuscleMapVisualMode.StimulusHeatmap,
+                visualState = AnatomicalMuscleVisualState(heatData = heatByRegion),
+                selectedRegion = selectedRegion,
+                highlightPrimaryRed = true,
+                darkCard = true,
+                buildOverride = activeBuild,
+                onSelectRegion = { reg, zone ->
+                    selectedRegion = reg
+                    inspectedZone = zone
+                }
+            )
+
+            val selectedDatum = heatByRegion[selectedRegion]
+            Panel(dark = false, compact = true) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Kicker(inspectedZone?.label?.uppercase() ?: selectedRegion.title.uppercase(), red = true)
+                        Text(
+                            "${number(selectedDatum?.effectiveSets ?: 0.0)} effective sets · " +
+                                when (val d = selectedDatum?.lastTrainedDaysAgo) {
+                                    null -> "Not trained in window"
+                                    0 -> "Trained today"
+                                    else -> "Last trained ${d}d ago"
+                                },
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (!selectedDatum?.exerciseNames.isNullOrEmpty()) {
+                            Text("Exercises: ${selectedDatum.exerciseNames.take(4).joinToString(", ")}", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    TextButton(onClick = { n.go(Route.MuscleDetail, selectedRegion.title) }) {
+                        Text("Inspect →", fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, color = signalInk())
+                    }
+                }
+            }
+
+            val undertrained = remember(heatRegions) { heatRegions.filter { it.effectiveSets < 2.0 } }
+            if (undertrained.isNotEmpty()) {
+                Panel(accent = true, compact = true) {
+                    Kicker("UNDERTRAINED IN ${musclePeriod.uppercase()}", red = true)
+                    Text(
+                        "${undertrained.joinToString(", ") { it.region.title }} had fewer than 2 effective sets.",
+                        fontSize = 12.5.sp
+                    )
+                }
+            }
+
             val counts = s.detailedMuscleSetUnits(musclePeriod)
             val peak = (counts.values.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
             val totalSets = counts.values.sum()
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Kicker("TAP ANY MUSCLE GROUP TO INSPECT")
+                Kicker("MUSCLE FREQUENCY BREAKDOWN")
                 if (totalSets <= 0.0) {
-                    Empty("No sets logged in ${periodLabel(musclePeriod).lowercase()}", "Complete a workout to see your muscle distribution.", "Browse workouts") { n.go(Route.Templates) }
+                    Empty("No sets logged in ${periodLabel(musclePeriod).lowercase()}", "Complete a workout to see your anatomical stimulus.", "Browse workouts") { n.go(Route.Templates) }
                 } else GroupedPanel {
                     val groups = listOf("Chest","Back","Shoulders","Biceps","Triceps","Forearms","Quads","Hamstrings","Glutes","Calves","Core")
                     groups.forEachIndexed{ idx, group->
@@ -447,7 +575,7 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                     }
                 }
             }
-            Text("${periodLabel(musclePeriod)}. Includes primary (1.0) and supporting (0.5) training frequency; warm-up sets excluded.",fontSize=12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${periodLabel(musclePeriod)}. Weighted frequency counts primary muscles (1.0) and supporting muscles (0.5).",fontSize=12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Route.MuscleDetail -> {
             val isBack = screen.arg in listOf("Back", "Glutes", "Hamstrings", "Calves")
@@ -479,10 +607,69 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                     else -> e.muscle == detailGroup
                 }
             }
-            Heading(detailGroup,"Your logged working sets (past 7 days).")
-            MuscleFigure(back = isBack)
-            val detailUnits = s.detailedMuscleSetUnits("Week")[detailGroup] ?: s.primarySetCounts("Week")[detailGroup]?.toDouble() ?: 0.0
-            Stat(number(detailUnits),"EFFECTIVE SETS / PAST 7 DAYS")
+            val regionForArg = when (detailGroup) {
+                "Quads", "Quadriceps" -> FlexMuscleRegion.Quadriceps
+                "Biceps", "Triceps", "Forearms", "Arms" -> FlexMuscleRegion.Arms
+                "Core", "Abs" -> FlexMuscleRegion.Abs
+                else -> FlexMuscleRegion.entries.firstOrNull { it.title.equals(detailGroup, ignoreCase = true) } ?: FlexMuscleRegion.Chest
+            }
+            val femaleDetail = remember(s.gender, s.exerciseAthlete) {
+                s.exerciseAthlete == ExerciseAthleteVariant.Female || s.gender.equals("Female", ignoreCase = true)
+            }
+            val detailBuild = FlexAnatomyBuild.fromId(s.flexAnatomyBuild)
+            val resolvedDetailFemale = detailBuild.resolveFemale(femaleDetail)
+            Heading(detailGroup,"Your logged working sets (past 7 days) & targeting exercises.")
+            AnatomyBuildSelectorRow(resolvedFemale = resolvedDetailFemale) { picked ->
+                s.flexAnatomyBuild = picked.id
+            }
+            AnatomicalDualBodyMapCard(
+                title = detailGroup.uppercase(),
+                subtitleTag = "[ ${if (resolvedDetailFemale) "FEMALE" else "MALE"} TARGET ]",
+                caption = "",
+                female = resolvedDetailFemale,
+                mode = MuscleMapVisualMode.PrimarySecondary,
+                visualState = AnatomicalMuscleVisualState(primaryRegions = setOf(regionForArg)),
+                highlightPrimaryRed = true,
+                darkCard = true,
+                buildOverride = detailBuild
+            )
+            val detailUnits = s.detailedMuscleSetUnits("Week")[detailGroup]
+                ?: s.computeMuscleHeatMap(FlexPeriodWindow.D7).firstOrNull { it.region == regionForArg }?.effectiveSets
+                ?: s.primarySetCounts("Week")[detailGroup]?.toDouble() ?: 0.0
+
+            val primaryExercises = remember(detailGroup, s.exercises.size) {
+                s.exercises.filter { e ->
+                    val t = muscleTargetsFor(e.name) ?: return@filter false
+                    val prim = t.primary
+                    when (detailGroup) {
+                        "Chest" -> Muscle.Pectorals in prim
+                        "Back" -> prim.any { it in setOf(Muscle.Lats, Muscle.Rhomboids, Muscle.MidLowerTraps, Muscle.UpperTraps, Muscle.Erectors) }
+                        "Shoulders" -> prim.any { it in setOf(Muscle.FrontDelts, Muscle.SideDelts, Muscle.RearDelts, Muscle.RotatorCuff) }
+                        "Biceps" -> prim.any { it in setOf(Muscle.Biceps, Muscle.Brachialis) }
+                        "Triceps" -> Muscle.Triceps in prim
+                        "Forearms" -> prim.any { it in setOf(Muscle.ForearmFlexors, Muscle.Brachioradialis) }
+                        "Arms" -> prim.any { it in setOf(Muscle.Biceps, Muscle.Brachialis, Muscle.Triceps, Muscle.ForearmFlexors, Muscle.Brachioradialis) }
+                        "Quads", "Quadriceps" -> Muscle.Quads in prim
+                        "Hamstrings" -> Muscle.Hamstrings in prim
+                        "Glutes" -> prim.any { it in setOf(Muscle.Glutes, Muscle.HipFlexors, Muscle.Adductors) }
+                        "Calves" -> prim.any { it in setOf(Muscle.Gastrocnemius, Muscle.Soleus) }
+                        "Core", "Abs" -> prim.any { it in setOf(Muscle.Abs, Muscle.Obliques, Muscle.Serratus) }
+                        else -> e.muscle == detailGroup
+                    }
+                }
+            }
+            val secondaryExercises = remember(detailGroup, s.exercises.size, primaryExercises) {
+                val primNames = primaryExercises.map { it.name }.toSet()
+                s.exercises.filter { e -> e.name !in primNames && matchesBucket(e) }
+            }
+            val monthUnits = s.detailedMuscleSetUnits("Month")[detailGroup]
+                ?: s.computeMuscleHeatMap(FlexPeriodWindow.D30).firstOrNull { it.region == regionForArg }?.effectiveSets
+                ?: 0.0
+            StatPair(number(detailUnits), "7-DAY EFFECTIVE SETS", number(monthUnits), "30-DAY EFFECTIVE SETS")
+            Panel(compact = true) {
+                Kicker("MUSCLE INVOLVEMENT", red = true)
+                Text("${primaryExercises.size} exercises hit $detailGroup as Primary target · ${secondaryExercises.size} hit as Supporting synergist.", fontSize = 12.sp)
+            }
             val loggedRecent = s.periodWorkouts("Week").flatMap { it.sets.entries }.filter { (name, _) ->
                 s.exercises.find { it.name == name }?.let(::matchesBucket) == true
             }.groupBy({ it.key }, { it.value.count { row -> row.done && row.kind != SetKind.WarmUp } })
@@ -492,7 +679,24 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                 GroupedPanel {
                     val entries = loggedRecent.entries.toList()
                     entries.forEachIndexed { idx, (name, count) ->
-                        CompactRow(name, "$count effective ${if (count == 1) "set" else "sets"}", "train", divider = idx < entries.lastIndex) { n.go(Route.ExerciseProgress, name) }
+                        val isPrim = primaryExercises.any { it.name == name }
+                        CompactRow(
+                            "$name · ${if (isPrim) "Primary" else "Secondary"}",
+                            "$count effective ${if (count == 1) "set" else "sets"}",
+                            "train",
+                            divider = idx < entries.lastIndex
+                        ) { n.go(Route.ExerciseProgress, name) }
+                    }
+                }
+            }
+            if (primaryExercises.isNotEmpty()) {
+                Disclosure("Exercises targeting $detailGroup (${primaryExercises.size} primary)") {
+                    GroupedPanel {
+                        primaryExercises.take(8).forEachIndexed { idx, ex ->
+                            CompactRow(ex.name, "${ex.equipment} · Primary target", "train", divider = idx < minOf(7, primaryExercises.lastIndex)) {
+                                n.go(Route.Exercise, ex.name)
+                            }
+                        }
                     }
                 }
             }
@@ -637,12 +841,16 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                         if (bmp != null) {
                             Image(bmp, contentDescription = label, modifier = Modifier.fillMaxWidth().height(180.dp).clip(TileShape), contentScale = ContentScale.Crop)
                         } else {
-                            SamplePhoto(Modifier.fillMaxWidth().height(180.dp).clip(TileShape))
+                            MissingProgressPhotoFrame(
+                                title = "Photo unavailable on this device",
+                                subtitle = "Re-capture or import from gallery if restored from backup.",
+                                modifier = Modifier.fillMaxWidth().height(180.dp).clip(TileShape)
+                            )
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(label, fontWeight = FontWeight.Medium)
-                                Kicker(if (bmp != null) "YOUR PHOTOGRAPH" else "SAMPLE PLACEHOLDER")
+                                Kicker(if (bmp != null) "YOUR PHOTOGRAPH" else "LOCAL FILE MISSING")
                             }
                             TextButton(onClick = {
                                 n.confirm("Delete photo?", "Remove \"$label\" from this device?", "Delete") {
@@ -687,7 +895,7 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                                 Kicker(label, red = label == "After")
                                 val bmp = s.progressPhotos[entry]
                                 if (bmp != null) Image(bmp, contentDescription = label, modifier = Modifier.fillMaxWidth().height(180.dp).clip(TileShape), contentScale = ContentScale.Crop)
-                                else SamplePhoto(Modifier.fillMaxWidth().height(180.dp).clip(TileShape))
+                                else MissingProgressPhotoFrame("Photo unavailable", "Not found on device.", Modifier.fillMaxWidth().height(180.dp).clip(TileShape))
                                 Text(entry, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -698,25 +906,37 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
             Secondary("Manage photos"){n.go(Route.Photos)}
         }
         Route.History -> {
-            Heading("Session history","Open a session to review its sets or activity details.")
+            Heading("Training Journal & Calendar","Inspect workouts, outdoor hikes, cardio & recovery days.")
             var view by remember{mutableStateOf("List")};var filter by remember{mutableStateOf(screen.arg.ifBlank{"All"})};var search by remember{mutableStateOf("")}
             var selectedDayAge by remember{mutableStateOf<Int?>(null)}
             Field("Search sessions",search){search=it}
-            Chips(listOf("All","Workout","Outdoor"),filter){filter=it}
+            Chips(listOf("All","Workout","Hiking","Outdoor"),filter){filter=it}
             Chips(listOf("List","Calendar"),view){
                 view=it
                 if (it == "List") selectedDayAge = null
             }
-            if(view=="Calendar") ActivityCalendar(s.empty,s.savedWorkouts.map{it.timestamp}+s.savedActivities.map{it.timestamp}) { selectedDayAge = it }
+            if(view=="Calendar") ActivityCalendar(s.empty,s.savedWorkouts.map{it.timestamp}+s.savedActivities.map{it.timestamp}, workouts = s.savedWorkouts, activities = s.savedActivities, plans = s.plans) { selectedDayAge = it }
             val todayNum = dayNumber(localDay())
-            val matchingIdsForDay = selectedDayAge?.let { age ->
-                val targetDay = dayFromNumber(todayNum - age)
+            val selectedTargetDay = selectedDayAge?.let { dayFromNumber(todayNum - it) }
+            if (selectedTargetDay != null) {
+                val dayPlans = s.plans.filter { it.day == selectedTargetDay }
+                if (dayPlans.any { it.kind == PlanKind.Rest }) {
+                    Panel(compact = true) {
+                        Kicker("SCHEDULED RECOVERY", red = false)
+                        Text("${shortDay(selectedTargetDay)} · Planned rest & recovery day — sustainability supports long-term progress.", fontSize = 12.sp)
+                    }
+                }
+            }
+            val matchingIdsForDay = selectedTargetDay?.let { targetDay ->
                 (s.savedWorkouts.filter { it.timestamp > 0 && localDay(it.timestamp) == targetDay }.map { it.id } +
                     s.savedActivities.filter { it.timestamp > 0 && localDay(it.timestamp) == targetDay }.map { it.id }).toSet()
             }
             val sessions=if(s.empty)emptyList() else s.sessions.filter{
                 it.title.contains(search,true) &&
-                (filter=="All"||if(filter=="Workout")it.kind=="Workout" else it.kind!="Workout") &&
+                (filter=="All" ||
+                    (filter=="Workout" && it.kind=="Workout") ||
+                    (filter=="Hiking" && it.kind=="Hiking") ||
+                    (filter=="Outdoor" && it.kind!="Workout")) &&
                 (matchingIdsForDay == null || it.id in matchingIdsForDay)
             }
             if(sessions.isEmpty()){
@@ -743,22 +963,119 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                 Empty("Session not found", "This session may have been deleted or cleared.", "Back to history") { n.back() }
                 return
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Kicker(entry.date,red=true);Heading(entry.title,entry.kind)
-                if(entry.sample)Kicker("SAMPLE ENTRY / EXCLUDED FROM YOUR TOTALS",red=true)
-            }
+            val photoStorage = LocalPhotoStorage.current
+            val mediaScope = rememberCoroutineScope()
             val saved=s.savedWorkouts.firstOrNull{it.id==entry.id}
             val wUnit = normalizeWeightUnit(s.weightUnit)
-            Stat(if(entry.kind=="Workout" && saved!=null && saved.volumeKg>0)"${formatVolume(saved.volumeKg, wUnit)} $wUnit" else entry.value,"SESSION TOTAL",large=true);Text(entry.detail,fontSize=18.sp)
+
             if(entry.kind=="Workout") {
                 if (saved != null) {
-                    Text("Est. calorie burn: ~${saved.estimatedKcal(s.bodyWeightKg())} kcal", fontFamily = LocalTamoType.current.mono, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Section("Logged sets")
-                if(saved!=null){
-                    if(saved.notes.isNotBlank())Text(saved.notes)
+                    val journalSummary = remember(saved, s.savedWorkouts.size, wUnit) { s.computeWorkoutJournalSummary(saved) }
+                    val photoLabels = s.workoutPhotoMap[saved.id].orEmpty()
+                    LaunchedEffect(photoLabels) {
+                        val missing = photoLabels.filter { it !in s.progressPhotos }
+                        if (missing.isNotEmpty()) {
+                            val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { photoStorage.loadPhotos(missing) }
+                            s.progressPhotos.putAll(loaded)
+                        }
+                    }
+                    val attachedBmp = photoLabels.firstOrNull()?.let { s.progressPhotos[it] }
+                    val galleryPicker = rememberShareMedia(
+                        onPhoto = { bmp ->
+                            val base = "Workout · ${trainingTimestamp()}"
+                            var lbl = base
+                            var suffix = 2
+                            while (lbl in s.progressPhotos || lbl in s.photos) { lbl = "$base ($suffix)"; suffix++ }
+                            s.progressPhotos[lbl] = bmp
+                            s.attachWorkoutPhotoLabel(saved.id, lbl)
+                            mediaScope.launch(kotlinx.coroutines.Dispatchers.Default) { photoStorage.savePhoto(lbl, bmp) }
+                            n.notify("Gym photo attached to journal")
+                        },
+                        onRoute = {},
+                        onResult = { if (it.isNotBlank()) n.notify(it) }
+                    )
+                    val femaleDetail = remember(s.gender, s.exerciseAthlete) {
+                        s.exerciseAthlete == ExerciseAthleteVariant.Female || s.gender.equals("Female", ignoreCase = true)
+                    }
+
+                    EditorialWorkoutRecapCard(
+                        workoutTitle = saved.title,
+                        timestampMs = saved.timestamp,
+                        durationSec = saved.duration,
+                        journal = journalSummary,
+                        athleteName = s.name,
+                        weightUnit = s.weightUnit,
+                        attachedPhoto = attachedBmp,
+                        darkCard = true,
+                        compactBodyPreview = false,
+                        female = femaleDetail
+                    )
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Secondary("Take gym photo", Modifier.weight(1f)) { n.go(Route.Camera, "workout:${saved.id}") }
+                        if (galleryPicker.supported) {
+                            Secondary("Choose photo", Modifier.weight(1f)) { galleryPicker.choosePhoto() }
+                        }
+                    }
+                    if (photoLabels.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = {
+                                photoLabels.forEach { lbl ->
+                                    s.removeWorkoutPhotoLabel(saved.id, lbl)
+                                    s.progressPhotos.remove(lbl)
+                                    mediaScope.launch(kotlinx.coroutines.Dispatchers.Default) { photoStorage.deletePhoto(lbl) }
+                                }
+                                n.notify("Journal photo removed")
+                            }) { Text("Remove attached photo", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+
+                    AnatomicalDualBodyMapCard(
+                        title = "MUSCLES TRAINED",
+                        subtitleTag = "[ PRIMARY / SECONDARY ]",
+                        caption = "Primary: ${journalSummary.primaryRegions.joinToString(" · ") { it.title }.ifBlank { "General" }}  |  Supporting: ${journalSummary.secondaryRegions.joinToString(" · ") { it.title }.ifBlank { "None" }}",
+                        female = femaleDetail,
+                        mode = MuscleMapVisualMode.PrimarySecondary,
+                        visualState = AnatomicalMuscleVisualState(journalSummary.primaryRegions, journalSummary.secondaryRegions),
+                        highlightPrimaryRed = false,
+                        darkCard = true
+                    )
+
+                    journalSummary.comparison?.let { cmp ->
+                        val volDiffDisplay = convertKgToDisplayValue(cmp.volumeDeltaKg, wUnit)
+                        val volSign = if (volDiffDisplay >= 0) "+" else ""
+                        val durMinDiff = cmp.durationDeltaSec / 60
+                        val durSign = if (durMinDiff >= 0) "+" else ""
+                        val setsSign = if (cmp.setsDelta >= 0) "+" else ""
+                        Panel(compact = true) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Kicker("VS ${cmp.previousDayLabel.uppercase()} (${cmp.previousTitle.uppercase()})", red = true)
+                                Text("Compare →", fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, color = signalInk(), modifier = Modifier.clickable { n.go(Route.HistoryDetail, cmp.previousWorkoutId) })
+                            }
+                            StatPair("$volSign${number(volDiffDisplay)} $wUnit", "VOLUME DELTA", "$setsSign${cmp.setsDelta} sets · $durSign${durMinDiff}m", "SETS & DURATION")
+                        }
+                    }
+
+                    Panel(compact = true) {
+                        var noteDraft by remember(saved.id, saved.notes) { mutableStateOf(saved.notes) }
+                        Kicker("TRAINING NOTES")
+                        Field("Add personal observations or form cues", noteDraft, singleLine = false) { noteDraft = it }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Est. ~${saved.estimatedKcal(s.bodyWeightKg())} kcal burned", fontFamily = LocalTamoType.current.mono, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (noteDraft != saved.notes) {
+                                Secondary("Save note", Modifier.width(120.dp)) {
+                                    s.updateWorkout(saved.id, saved.title, saved.duration, noteDraft, saved.timestamp, saved.sets)
+                                    n.notify("Journal note saved")
+                                }
+                            }
+                        }
+                    }
+
+                    Section("Exercise-by-exercise breakdown")
                     saved.sets.forEach{(name,rows)->
                         val tracking=s.exercises.find{it.name==name}?.tracking()?:SetTracking.Reps
+                        val exVol = journalSummary.exerciseLines.firstOrNull { it.name == name }?.volumeKg ?: 0.0
+                        val headerRight = if (exVol > 0.0) "${formatVolume(exVol, wUnit)} $wUnit" else "${rows.size} sets"
                         val values=rows.mapIndexed{index,row->
                             val load=kgTextToDisplay(row.kg,wUnit).ifBlank{"0"}
                             val value=when(tracking){
@@ -771,26 +1088,78 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                             val rpeTag = if (row.rpe.isNotBlank()) " · RPE ${row.rpe}" else ""
                             "Set ${(row.workoutIndex?:index)+1}$kindTag · $value$rpeTag"
                         }
-                        MenuRow(name,values.joinToString("\n").ifBlank{"No completed sets"},"train"){n.go(Route.Exercise,name)}
+                        MenuRow("$name · $headerRight",values.joinToString("\n").ifBlank{"No completed sets"},"train"){n.go(Route.ExerciseProgress,name)}
                     }
-                } else routine(entry.title).exercises.forEach{MenuRow(it,"Sample · 3 sets · 10 reps","train"){n.go(Route.Exercise,it)}}
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Kicker(entry.date,red=true);Heading(entry.title,entry.kind)
+                        if(entry.sample)Kicker("SAMPLE ENTRY / EXCLUDED FROM YOUR TOTALS",red=true)
+                    }
+                    Stat(entry.value,"SESSION TOTAL",large=true);Text(entry.detail,fontSize=18.sp)
+                    Section("Logged sets")
+                    routine(entry.title).exercises.forEach{MenuRow(it,"Sample · 3 sets · 10 reps","train"){n.go(Route.Exercise,it)}}
+                }
             } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Kicker(entry.date,red=true);Heading(entry.title,entry.kind)
+                    if(entry.sample)Kicker("SAMPLE ENTRY / EXCLUDED FROM YOUR TOTALS",red=true)
+                }
                 val activity=s.savedActivities.firstOrNull{it.id==entry.id}
                 if(activity!=null){
                     val imperial = s.units == "Imperial"
-                    StatPair(clock(activity.duration),"ACTIVE TIME",activity.estimatedKcal(s.bodyWeightKg()).toString(),"EST. KCAL")
-                    val metricSummary = if (imperial && activity.distanceKm() != null) "${number(activity.distanceKm()!! * 0.621371)} mi" else activityDefinition(activity.type).metricText(activity.metric)
-                    Text(metricSummary)
-                    if (activity.pace() != null || activity.speedKmh() != null) {
-                        val speedLabel = activity.speedKmh()?.let { if (imperial) "${number(it * 0.621371)} mph" else "${number(it)} km/h" } ?: "—"
-                        val paceLabel = if (imperial) {
-                            val km = activity.distanceKm()
-                            if (km != null && km > 0.01) {
-                                val secPerMi = (activity.duration / (km * 0.621371)).toInt().coerceAtMost(5999)
-                                "${secPerMi / 60}:${(secPerMi % 60).toString().padStart(2, '0')} /mi"
-                            } else "—"
-                        } else (activity.pace() ?: "—")
-                        StatPair(paceLabel, "AVERAGE PACE", speedLabel, "AVERAGE SPEED")
+                    val isHiking = activity.type == "Hiking"
+                    val hikeAnalytics = remember(activity, s.activityHikeMeta[activity.id], s.units) {
+                        if (isHiking) s.computeHikeAnalytics(activity) else null
+                    }
+                    val actKcal = activity.estimatedKcal(s.bodyWeightKg(), s.activityHikeMeta[activity.id])
+                    Stat(entry.value,"SESSION TOTAL",large=true);Text(entry.detail,fontSize=18.sp)
+                    StatPair(clock(activity.duration),"ACTIVE TIME",actKcal.toString(),"EST. KCAL")
+                    if (hikeAnalytics != null) {
+                        Panel(dark = true, accent = hikeAnalytics.hasElevationData) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Kicker("HIKING TELEMETRY", red = true)
+                                StatusPill(hikeAnalytics.altitudeSource.badge, active = hikeAnalytics.hasElevationData)
+                            }
+                            val dVal = if (imperial) hikeAnalytics.distanceKm * 0.621371 else hikeAnalytics.distanceKm
+                            val dUnit = if (imperial) "mi" else "km"
+                            val spdVal = if (imperial) hikeAnalytics.avgSpeedKmh * 0.621371 else hikeAnalytics.avgSpeedKmh
+                            val spdUnit = if (imperial) "mph" else "km/h"
+                            StatPair("${shareDistance(dVal)} $dUnit", "DISTANCE", "${number(spdVal)} $spdUnit", "SPEED (${hikeAnalytics.avgPaceText})")
+                            if (hikeAnalytics.hasElevationData) {
+                                StatPair("+${hikeAnalytics.elevationGainM.roundToInt()} m", "ELEVATION GAIN", "-${hikeAnalytics.elevationLossM.roundToInt()} m", "ELEVATION LOSS")
+                                StatPair(
+                                    hikeAnalytics.maxAltitudeM?.let { "${it.roundToInt()} m peak" } ?: "—",
+                                    "HIGHEST ALTITUDE",
+                                    hikeAnalytics.minAltitudeM?.let { "${it.roundToInt()} m min" } ?: "—",
+                                    "LOWEST ALTITUDE"
+                                )
+                                StatPair(
+                                    "${number(hikeAnalytics.avgGradientPct)}% / ${number(hikeAnalytics.maxGradientPct)}%",
+                                    "AVG / MAX GRADE",
+                                    "${hikeAnalytics.verticalAscentMph.roundToInt()} m/h",
+                                    "VERTICAL ASCENT"
+                                )
+                            } else {
+                                Text("Elevation sensors had no altitude samples during this hike.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (hikeAnalytics.profilePoints.size >= 2) {
+                            InteractiveElevationProfileChart(hikeAnalytics.profilePoints, imperial = imperial, altitudeSource = hikeAnalytics.altitudeSource)
+                        }
+                    } else {
+                        val metricSummary = if (imperial && activity.distanceKm() != null) "${number(activity.distanceKm()!! * 0.621371)} mi" else activityDefinition(activity.type).metricText(activity.metric)
+                        Text(metricSummary)
+                        if (activity.pace() != null || activity.speedKmh() != null) {
+                            val speedLabel = activity.speedKmh()?.let { if (imperial) "${number(it * 0.621371)} mph" else "${number(it)} km/h" } ?: "—"
+                            val paceLabel = if (imperial) {
+                                val km = activity.distanceKm()
+                                if (km != null && km > 0.01) {
+                                    val secPerMi = (activity.duration / (km * 0.621371)).toInt().coerceAtMost(5999)
+                                    "${secPerMi / 60}:${(secPerMi % 60).toString().padStart(2, '0')} /mi"
+                                } else "—"
+                            } else (activity.pace() ?: "—")
+                            StatPair(paceLabel, "AVERAGE PACE", speedLabel, "AVERAGE SPEED")
+                        }
                     }
                     if(activity.notes.isNotBlank())Text(activity.notes)
                     val rAnalytics = remember(activity, s.units) { s.computeRouteAnalytics(activity) }
@@ -825,10 +1194,12 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                                 }
                             }
                         }
-                        rAnalytics.elevation?.let { ele ->
-                            Panel(compact = true) {
-                                Kicker("ELEVATION (+${ele.gainM.toInt()}M)", red = true)
-                                FlexInteractiveLineChart(ele.samplesM, ele.samplesM.indices.map { "${it + 1}" }, "m", heightDp = 110)
+                        if (hikeAnalytics == null) {
+                            rAnalytics.elevation?.let { ele ->
+                                Panel(compact = true) {
+                                    Kicker("ELEVATION (+${ele.gainM.toInt()}M)", red = true)
+                                    FlexInteractiveLineChart(ele.samplesM, ele.samplesM.indices.map { "${it + 1}" }, "m", heightDp = 110)
+                                }
                             }
                         }
                     } else Text("Entered measurements · no GPS route recorded",fontSize=12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -836,20 +1207,15 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                 else Text("Summary-only entry. No detailed activity measurements were recorded.",fontSize=12.sp)
             }
             if (!entry.sample) {
-                Secondary(if(entry.kind=="Workout")"Share this session" else "Share session"){
+                Secondary(if(entry.kind=="Workout")"Share workout recap" else if(entry.kind=="Hiking")"Share hiking summary" else "Share session"){
                     val isWorkout=entry.kind=="Workout"
-                    s.shareSource=if(isWorkout)"Workout" else "Outdoor activity"
-                    s.shareSessionId=entry.id
                     val realRoute = if (isWorkout) null else s.savedActivities.firstOrNull{it.id==entry.id}?.routePoints?.takeIf{it.size>=2}?.let{ShareRoute(listOf(it))}
-                    s.shareRoute=realRoute
-                    s.shareRouteVisible=realRoute != null
-                    s.shareTemplateEnabled = true
-                    if (realRoute != null) s.shareLayout = "Grid"
+                    s.prepareFlexShare(if(isWorkout)"Workout" else "Outdoor activity", entry.id, realRoute)
                     n.go(Route.Share)
                 }
             }
             if(saved!=null||s.savedActivities.any{it.id==entry.id})Secondary("Edit session details"){n.go(Route.SessionEdit,entry.id)}
-            TextButton(onClick={n.confirm("Delete this session?","This removes it from the locally saved history.","Delete"){s.unlinkPlan(entry.id);s.sessions.remove(entry);if(saved!=null)s.savedWorkouts.remove(saved);s.savedActivities.removeAll{it.id==entry.id};n.back();n.notify("Session deleted")}},modifier=Modifier.heightIn(min=48.dp)){Text("Delete session", color = MaterialTheme.colorScheme.error)}
+            TextButton(onClick={n.confirm("Delete this session?","This removes it from the locally saved history.","Delete"){s.unlinkPlan(entry.id);s.sessions.remove(entry);if(saved!=null){s.savedWorkouts.remove(saved);s.workoutPhotoMap.remove(saved.id)};s.savedActivities.removeAll{it.id==entry.id};s.activityHikeMeta.remove(entry.id);n.back();n.notify("Session deleted")}},modifier=Modifier.heightIn(min=48.dp)){Text("Delete session", color = MaterialTheme.colorScheme.error)}
         }
         else->Unit
     }

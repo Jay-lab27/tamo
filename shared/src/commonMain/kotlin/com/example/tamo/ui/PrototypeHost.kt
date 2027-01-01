@@ -93,7 +93,21 @@ private val OnboardingRoutes = setOf(
 fun TamoPrototype(state: PrototypeState, dark: Boolean, initial: Screen? = null, reminderPlanId: String? = null, onReminderOpened: () -> Unit = {}) {
     val nav=remember { Navigator(initial) }
     val photoStorage = LocalPhotoStorage.current
+    val appPermissions = LocalAppPermissions.current
     val hostScope = rememberCoroutineScope()
+    var showPermissionsPrompt by remember { mutableStateOf(false) }
+    LaunchedEffect(initial, nav.current.route, state.onboarding, state.permissionsPrompted, appPermissions.supported, appPermissions.missingCount) {
+        if (initial == null &&
+            nav.current.route == Route.Home &&
+            !state.onboarding &&
+            !state.permissionsPrompted &&
+            appPermissions.supported &&
+            appPermissions.missingCount > 0
+        ) {
+            delay(450L)
+            showPermissionsPrompt = true
+        }
+    }
     LaunchedEffect(reminderPlanId) {
         if (reminderPlanId != null) {
             if (initial == null && !state.onboarding) {
@@ -153,7 +167,7 @@ fun TamoPrototype(state: PrototypeState, dark: Boolean, initial: Screen? = null,
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(Signal))
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(flexAccentFill()))
                     Text(
                         data.visuals.message,
                         fontSize = 13.sp,
@@ -248,15 +262,32 @@ fun TamoPrototype(state: PrototypeState, dark: Boolean, initial: Screen? = null,
             else if(screen.route in setOf(Route.Wardrobe, Route.Shop, Route.ShopCollections, Route.ShopWishlist)) ShopPage(screen,state,nav)
             else if(screen.route==Route.Share) SharingPage(screen,state,nav)
             else if(screen.route==Route.Camera) ProgressCamera(onBack = { nav.back() }, onSave = { photo ->
-                val base = "Progress · ${trainingTimestamp()}"
-                var label = base
-                var suffix = 2
-                while (label in state.photos) { label = "$base ($suffix)"; suffix++ }
-                state.photos.add(0, label)
-                state.progressPhotos[label] = photo
-                hostScope.launch(Dispatchers.Default) { photoStorage.savePhoto(label, photo) }
-                nav.back()
-                nav.notify("Progress photo added")
+                if (screen.arg.startsWith("workout:")) {
+                    val workoutTargetId = screen.arg.removePrefix("workout:")
+                    val base = "Workout · ${trainingTimestamp()}"
+                    var label = base
+                    var suffix = 2
+                    while (label in state.progressPhotos || label in state.photos) { label = "$base ($suffix)"; suffix++ }
+                    state.progressPhotos[label] = photo
+                    if (workoutTargetId == "pending") {
+                        state.pendingWorkoutPhotoLabels.add(label)
+                    } else {
+                        state.attachWorkoutPhotoLabel(workoutTargetId, label)
+                    }
+                    hostScope.launch(Dispatchers.Default) { photoStorage.savePhoto(label, photo) }
+                    nav.back()
+                    nav.notify("Workout photo attached")
+                } else {
+                    val base = "Progress · ${trainingTimestamp()}"
+                    var label = base
+                    var suffix = 2
+                    while (label in state.photos) { label = "$base ($suffix)"; suffix++ }
+                    state.photos.add(0, label)
+                    state.progressPhotos[label] = photo
+                    hostScope.launch(Dispatchers.Default) { photoStorage.savePhoto(label, photo) }
+                    nav.back()
+                    nav.notify("Progress photo added")
+                }
             })
             else if(screen.route==Route.ActivityLive) LiveGpsTrackingScreen(state,nav)
             else if(screen.route==Route.Map) FullScreenRouteMapScreen(state,nav, historyOnly = screen.arg.startsWith("history"))
@@ -275,7 +306,7 @@ fun TamoPrototype(state: PrototypeState, dark: Boolean, initial: Screen? = null,
                     Route.Planner,Route.PlanDay,Route.PlanEdit,Route.FitnessGoals,Route.GoalEdit,Route.Reminders,Route.ReminderEdit -> PlanningPage(screen,state,nav)
                     Route.ExerciseProgress,Route.SessionEdit -> ProgressEditingPage(screen,state,nav)
                     Route.Wardrobe,Route.Shop,Route.ShopItem,Route.Tokens,Route.ShopCollections,Route.ShopWishlist,Route.ShopEarn,Route.ShopUnlock -> ShopPage(screen,state,nav)
-                    Route.Profile,Route.Achievements,Route.Achievement,Route.Level -> PersonalPage(screen,state,nav)
+                    Route.Profile,Route.Achievements,Route.Achievement,Route.Level,Route.Rank,Route.RankCalculator -> PersonalPage(screen,state,nav)
                     Route.Steps -> StepMonitorPage(state,nav)
                     Route.Share,Route.SharePreview,Route.Camera,Route.Gallery -> SharingPage(screen,state,nav)
                     else -> SettingsPage(screen,state,nav)
@@ -381,6 +412,15 @@ fun TamoPrototype(state: PrototypeState, dark: Boolean, initial: Screen? = null,
             }
         }
     }
+    }
+    if (showPermissionsPrompt) {
+        AppPermissionsPromptSheet(
+            permissions = appPermissions,
+            onDismiss = {
+                state.permissionsPrompted = true
+                showPermissionsPrompt = false
+            }
+        )
     }
     if (nav.supportDialog) {
         TamoFeedbackWebsiteDialog(
@@ -528,18 +568,19 @@ private fun AppBar(s: PrototypeState,n: Navigator,main: Boolean) {
             if (activeWorkout || activeMove) {
                 val target = if (activeWorkout) Route.Workout else Route.ActivityLive
                 val timerText = if (activeWorkout) clock(s.sessionSeconds) else clock(s.activitySeconds)
+                val accent = flexAccentFill()
                 Row(
                     Modifier
                         .heightIn(min = 36.dp)
                         .clip(CircleShape)
-                        .background(Signal.copy(alpha = 0.14f))
-                        .border(1.dp, Signal.copy(alpha = 0.5f), CircleShape)
+                        .background(accent.copy(alpha = 0.14f))
+                        .border(1.dp, accent.copy(alpha = 0.5f), CircleShape)
                         .clickable { n.go(target) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(Signal))
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
                     Text(
                         timerText,
                         fontFamily = LocalTamoType.current.mono,
@@ -551,11 +592,27 @@ private fun AppBar(s: PrototypeState,n: Navigator,main: Boolean) {
                 }
             }
             if(main) {
+                if (!activeWorkout && !activeMove) {
+                    Row(
+                        Modifier
+                            .heightIn(min = 32.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            .clickable { n.go(Route.Stats) }
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(flexAccentFill()))
+                        Text("FLEX", fontFamily = LocalTamoType.current.mono, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
                 IconAction("feedback","Feedback and website"){n.supportDialog=true}
                 Box {
                     IconAction("bell","Notifications"){n.sheet="Notifications"}
                     if (s.notices.isNotEmpty()) {
-                        Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(7.dp).clip(CircleShape).background(Signal))
+                        Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(7.dp).clip(CircleShape).background(flexAccentFill()))
                     }
                 }
                 IconAction("settings","Settings"){n.go(Route.Settings)}
@@ -566,7 +623,8 @@ private fun AppBar(s: PrototypeState,n: Navigator,main: Boolean) {
 }
 fun sectionName(r: Route): String = when(r) {
     Route.ActivityLive->"ACTIVITY TIMER";Route.Workout->"WORKOUT";Route.Settings->"SETTINGS";Route.Coach->"PERSONAL COACH";Route.Steps->"STEPS"
-    Route.Share,Route.SharePreview->"TAMO / FLEX";Route.Stats->"TAMO · FLEX";Route.Wardrobe,Route.Shop,Route.ShopCollections,Route.ShopWishlist,Route.ShopItem->"WARDROBE & SHOP"
+    Route.Health->"PERMISSIONS & SENSORS"
+    Route.Share,Route.SharePreview->"TAMO / FLEX";Route.Stats->"TAMO · FLEX";Route.Rank->"FITNESS RANK";Route.Wardrobe,Route.Shop,Route.ShopCollections,Route.ShopWishlist,Route.ShopItem->"WARDROBE & SHOP"
     else->r.name.replace(Regex("([a-z])([A-Z])"),"$1 $2").uppercase()
 }
 @Composable
@@ -574,6 +632,9 @@ private fun BottomTabs(nav: Navigator) {
     val reduced = LocalReducedMotion.current
     val haptics = LocalHapticFeedback.current
     val dur = TamoMotion.duration(TamoMotion.FastMs, reduced)
+    val flexStyle = LocalTamoFlexTheme.current
+    val dockShape = RoundedCornerShape((flexStyle.cardRadius + 6.dp).coerceAtLeast(16.dp))
+    val tabShape = RoundedCornerShape(flexStyle.cardRadius.coerceAtLeast(12.dp))
     Box(
         Modifier
             .fillMaxWidth()
@@ -584,9 +645,9 @@ private fun BottomTabs(nav: Navigator) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
+                .clip(dockShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f), RoundedCornerShape(24.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f), dockShape)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -594,7 +655,7 @@ private fun BottomTabs(nav: Navigator) {
             MainRoutes.forEach { route ->
                 val selected=nav.current.route==route || (nav.current.route==Route.Stats && route==Route.You)
                 val pillBg by animateColorAsState(if(selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent, tween(dur), label = "tab_bg")
-                val indicatorColor by animateColorAsState(if(selected) Signal else Color.Transparent, tween(dur), label = "tab_dot")
+                val indicatorColor by animateColorAsState(if(selected) flexStyle.accentFill else Color.Transparent, tween(dur), label = "tab_dot")
                 val iconScale by animateFloatAsState(if (selected && !reduced) 1.08f else 1f, tween(dur, easing = TamoMotion.Easing), label = "tab_scale")
                 val interaction = remember { MutableInteractionSource() }
                 Column(
@@ -602,7 +663,7 @@ private fun BottomTabs(nav: Navigator) {
                         .weight(1f)
                         .heightIn(min = 50.dp)
                         .tamoPressScale(interaction, pressedScale = 0.96f)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(tabShape)
                         .background(pillBg)
                         .selectable(
                             selected = selected,

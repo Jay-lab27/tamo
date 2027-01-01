@@ -124,12 +124,15 @@ internal actual fun LiveCameraViewfinder(
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Camera unavailable", color = Color.White, fontSize = 17.sp)
                 Text("Allow camera access in Settings, or choose a photo from your library.", color = Color.White.copy(alpha = .75f), fontSize = 13.sp)
-                listOf("Retry" to { retry++ }, "Settings" to {
-                    NSURL.URLWithString(UIApplicationOpenSettingsURLString)?.let {
-                        UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null)
-                    }
-                    Unit
-                }, "Gallery" to onChooseGallery).forEach { (label, action) ->
+                listOf<Pair<String, () -> Unit>>(
+                    "Retry" to { retry += 1 },
+                    "Settings" to {
+                        NSURL.URLWithString(UIApplicationOpenSettingsURLString)?.let {
+                            UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null)
+                        }
+                    },
+                    "Gallery" to onChooseGallery
+                ).forEach { (label, action) ->
                     Box(Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xFF303234))
                         .clickable(onClick = action).padding(horizontal = 20.dp, vertical = 10.dp)) {
                         Text(label, color = Color.White, fontSize = 13.sp)

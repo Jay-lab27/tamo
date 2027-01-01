@@ -34,9 +34,9 @@ actual fun LiveWorkoutMap(
     ) {
         if (routePoints.size >= 2) {
             ShareRouteView(
-                route = ShareRoute(listOf(routePoints)),
-                accent = MaterialTheme.colorScheme.primary,
-                ink = MaterialTheme.colorScheme.onSurface,
+                segments = listOf(routePoints),
+                trailColor = MaterialTheme.colorScheme.primary,
+                markerColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxSize().padding(32.dp)
             )
         } else {

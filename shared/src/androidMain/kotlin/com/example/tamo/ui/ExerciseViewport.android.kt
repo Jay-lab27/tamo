@@ -173,6 +173,7 @@ private class ExerciseGlRenderer(texture:SurfaceTexture) {
     private var shadowBackground:Color?=null
     private var shadow=FloatArray(0)
     private val locations=mutableMapOf<String,Int>()
+    private val builder = MeshBuilder()
     init {
         try {
         val vertex="""
@@ -284,7 +285,7 @@ private class ExerciseGlRenderer(texture:SurfaceTexture) {
         val meshKey=listOf(scene.exercise,scene.position,scene.highlight,scene.cyclePhase,economical,scene.athlete,scene.athleteBlend)
         if(lastMeshKey!=meshKey || lastBackground!=scene.background) {
             val shadow=groundShadow(scene)
-            val faces=buildModel(scene.exercise,scene.position,scene.highlight,cyclePhase=scene.cyclePhase,economical=economical,athlete=scene.athlete,athleteBlend=scene.athleteBlend)
+            val faces=buildModel(scene.exercise,scene.position,scene.highlight,cyclePhase=scene.cyclePhase,economical=economical,athlete=scene.athlete,athleteBlend=scene.athleteBlend,b=builder)
             vertexCount=faces.sumOf{(it.vertices.size-2)*3}+shadow.size/9
             val values=vertexCount*9
             if(buffer.capacity()<values)buffer=ByteBuffer.allocateDirect(values*4).order(ByteOrder.nativeOrder()).asFloatBuffer()

@@ -314,7 +314,13 @@ internal actual fun LiveCameraViewfinder(
 
     if (!hasPermission || cameraFailed) {
         Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
-            SamplePhoto(Modifier.fillMaxSize().alpha(0.24f), colorFilter = null)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.radialGradient(listOf(Color(0xFF202227), Color(0xFF050507))))
+                    .padding(28.dp)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            )
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.85f)))

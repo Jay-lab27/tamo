@@ -207,7 +207,7 @@ private fun MeshBuilder.posedPonytail(origin:V3,right:V3,up:V3,front:V3,backrest
     for(i in upright.indices) {
         val a=upright[i];val b=destination[i]
         faces.add(a.copy(vertices=a.vertices.indices.map{j->val v=a.vertices[j]*(1-weight)+b.vertices[j]*weight;origin+rotate(anchor+(v-anchor)*size)},
-            normals=a.normals!!.indices.map{j->val n=a.normals[j]*(1-weight)+b.normals!![j]*weight;rotate(if(n.length()>.0001f)n.unit() else a.normals[j])}))
+            normals=a.normals?.let{n->n.indices.map{j->val nn=n[j]*(1-weight)+(b.normals?.get(j) ?: n[j])*weight;rotate(if(nn.length()>.0001f)nn.unit() else n[j])}}))
     }
 }
 

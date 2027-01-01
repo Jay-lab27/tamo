@@ -210,6 +210,7 @@ fun App(
     val coachModelManager=rememberCoachModelManager()
     val deviceDataCleaner=rememberDeviceDataCleaner()
     val mapTileCache=rememberMapTileCacheController()
+    val appPermissions=rememberAppPermissionController()
     LaunchedEffect(state.reminders.toList(),reminders.allowed,initial){if(initial==null)reminders.schedule(state.reminders.toList())}
     val workoutReminders by remember(state) { derivedStateOf { state.workoutReminders() } }
     LaunchedEffect(workoutReminders, reminders.allowed, initial) {
@@ -223,26 +224,27 @@ fun App(
     val systemDark=isSystemInDarkTheme()
     val dark=when(state.theme){"Dark"->true;"Light"->false;else->systemDark}
     SideEffect { onThemeChanged(dark) }
+    val flexStyle=state.flexThemeStyle(dark)
     val scheme=if(dark) darkColorScheme(
-        primary=Color(0xFFD71921),onPrimary=Color.White,
-        background=Color.Black,surface=Color.Black,
-        surfaceContainer=Color(0xFF121214),surfaceVariant=Color(0xFF1D1D20),
-        surfaceContainerLowest=Color(0xFF050506),surfaceContainerLow=Color(0xFF101012),
-        surfaceContainerHigh=Color(0xFF1D1D20),surfaceContainerHighest=Color(0xFF28282C),
+        primary=flexStyle.accentFill,onPrimary=flexStyle.onAccentFill,
+        background=flexStyle.background,surface=flexStyle.background,
+        surfaceContainer=flexStyle.cardSurface,surfaceVariant=flexStyle.cardHigh,
+        surfaceContainerLowest=Color(0xFF050506),surfaceContainerLow=flexStyle.cardLow,
+        surfaceContainerHigh=flexStyle.cardHigh,surfaceContainerHighest=flexStyle.cardHighest,
         secondary=Color(0xFFD0D0D4),tertiary=Color(0xFFD0D0D4),
         onSurface=Color(0xFFF5F5F7),onSurfaceVariant=Color(0xFF9E9EA6),
-        outline=Color(0xFF4E4E56),outlineVariant=Color(0xFF28282E),
-        secondaryContainer=Color(0xFF242428),onSecondaryContainer=Color.White,
+        outline=flexStyle.border,outlineVariant=flexStyle.borderVariant,
+        secondaryContainer=flexStyle.cardHigh,onSecondaryContainer=Color.White,
     ) else lightColorScheme(
-        primary=Color(0xFFD71921),onPrimary=Color.White,
-        background=Color(0xFFF3F3F1),surface=Color(0xFFF3F3F1),
-        surfaceContainer=Color(0xFFFFFFFF),surfaceVariant=Color(0xFFE7E7E4),
-        surfaceContainerLowest=Color.White,surfaceContainerLow=Color(0xFFF8F8F6),
-        surfaceContainerHigh=Color(0xFFEAEAE7),surfaceContainerHighest=Color(0xFFDFDFDB),
+        primary=flexStyle.accentFill,onPrimary=flexStyle.onAccentFill,
+        background=flexStyle.background,surface=flexStyle.background,
+        surfaceContainer=flexStyle.cardSurface,surfaceVariant=flexStyle.cardHigh,
+        surfaceContainerLowest=Color.White,surfaceContainerLow=flexStyle.cardLow,
+        surfaceContainerHigh=flexStyle.cardHigh,surfaceContainerHighest=flexStyle.cardHighest,
         secondary=Color(0xFF4A4A4F),tertiary=Color(0xFF4A4A4F),
         onSurface=Color(0xFF0E0E10),onSurfaceVariant=Color(0xFF56565C),
-        outline=Color(0xFF8A8A91),outlineVariant=Color(0xFFDCDCD8),
-        secondaryContainer=Color(0xFFE6E6E2),onSecondaryContainer=Color(0xFF0E0E10),
+        outline=flexStyle.border,outlineVariant=flexStyle.borderVariant,
+        secondaryContainer=flexStyle.cardHigh,onSecondaryContainer=Color(0xFF0E0E10),
     )
     val fonts=tamoType()
     var previousLevel by remember { mutableIntStateOf(state.level) }
@@ -259,7 +261,7 @@ fun App(
         }
     }
     val changeExerciseAthlete=remember(state) { {variant:ExerciseAthleteVariant->state.selectExerciseAthlete(variant)} }
-    MaterialTheme(colorScheme=scheme,typography=tamoTypography(fonts)) { CompositionLocalProvider(LocalTamoType provides fonts,LocalReducedMotion provides state.reducedMotion,LocalReminders provides reminders,LocalStepCounter provides stepCounter,LocalLocationTracker provides locationTracker,LocalCoachModelManager provides coachModelManager,LocalGgufBridgeProvider provides ggufBridge,LocalPhotoStorage provides photoStorage,LocalDeviceDataCleaner provides deviceDataCleaner,LocalMapTileCache provides mapTileCache,com.example.tamo.character.LocalCharacterCelebrating provides celebrating,LocalExerciseAthleteVariant provides state.exerciseAthlete,LocalExerciseAthleteChange provides changeExerciseAthlete) {
+    MaterialTheme(colorScheme=scheme,typography=tamoTypography(fonts)) { CompositionLocalProvider(LocalTamoType provides fonts,LocalTamoFlexTheme provides flexStyle,LocalReducedMotion provides state.reducedMotion,LocalReminders provides reminders,LocalStepCounter provides stepCounter,LocalLocationTracker provides locationTracker,LocalCoachModelManager provides coachModelManager,LocalGgufBridgeProvider provides ggufBridge,LocalPhotoStorage provides photoStorage,LocalDeviceDataCleaner provides deviceDataCleaner,LocalMapTileCache provides mapTileCache,LocalAppPermissions provides appPermissions,com.example.tamo.character.LocalCharacterCelebrating provides celebrating,LocalExerciseAthleteVariant provides state.exerciseAthlete,LocalExerciseAthleteChange provides changeExerciseAthlete) {
         Surface(Modifier.fillMaxSize(),color=scheme.background){TamoPrototype(state,dark,initial,reminderPlanId,onReminderOpened)}
     } }
 }

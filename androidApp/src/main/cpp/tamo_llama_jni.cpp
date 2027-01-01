@@ -340,6 +340,7 @@ Java_com_example_tamo_ai_AndroidLlamaGgufBridge_nativeGenerateStream(
     llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string output;
+    std::string pending_chunk;
     int32_t generated = 0;
     const int32_t limit = std::min((int32_t)maxTokens, std::max(0, n_ctx - (int32_t)tokens.size() - 4));
 
@@ -356,7 +357,11 @@ Java_com_example_tamo_ai_AndroidLlamaGgufBridge_nativeGenerateStream(
         if (n > 0) {
             std::string piece(buf, n);
             output.append(piece);
-            emit_chunk(env, callback, onChunkMethod, piece);
+            pending_chunk.append(piece);
+            if (pending_chunk.size() >= 16) {
+                emit_chunk(env, callback, onChunkMethod, pending_chunk);
+                pending_chunk.clear();
+            }
         }
         if (is_cancelled(requestId)) {
             break;
@@ -366,6 +371,10 @@ Java_com_example_tamo_ai_AndroidLlamaGgufBridge_nativeGenerateStream(
             break;
         }
         generated++;
+    }
+
+    if (!pending_chunk.empty()) {
+        emit_chunk(env, callback, onChunkMethod, pending_chunk);
     }
 
     llama_sampler_free(smpl);

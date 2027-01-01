@@ -72,6 +72,61 @@ data class CoachMemoryEntry(
     val updatedAtMs: Long = 0L
 )
 
+private val RX_NON_ALNUM = Regex("[^a-z0-9]+")
+private val RX_HYP_CM = Regex("""(\d{3})\s*cm""")
+private val RX_HYP_YEAR = Regex("""(\d{2})\s*year""")
+private val RX_PROMPT_HEADER_LINE = Regex("(?im)^\\[(?:Profile|Live Workout|Recovery state|Recent 7d sets|Remembered user facts|Saved chat topics)[^\\]\\n]*(?:\\]|$)\\s*")
+private val RX_MD_BULLET = Regex("(?m)^\\s*\\*\\s+")
+private val RX_MD_HEADING = Regex("(?m)^#{1,3}\\s+")
+private val RX_ACTION_CLAIM = Regex(
+    """(?i)\b(?:i(?:'ve| have)?|we(?:'ve| have)?|tamo(?:'s| has)?)\s+(?:just\s+)?(?:set|updated|changed|reverted|restored|saved|created|deleted|removed|logged|paused|resumed|started|finished|scheduled|opened|added)\b[^.!?\n]{0,80}\b(?:timer|rest|routine|reminder|workout|session|profile|account|setting|record|log|preference)s?\b|(?:^|[.!?]\s+)(?:reverted|restored|updated|saved|created|deleted|removed|logged|changed|set)\s+(?:your|the|this)\b[^.!?\n]{0,70}\b(?:timer|rest|routine|reminder|workout|session|profile|account|setting|record|preference)s?\b|\b(?:your\s+)?(?:timer|rest|routine|reminder|session|setting|profile|preference)\s+(?:is now|has been|was successfully)\s+(?:set|updated|saved|created|changed|deleted|removed|logged|paused|resumed|started|finished|scheduled)\b"""
+)
+private val RX_UNSAFE_WEEKLY_LOSS = Regex("""lose\s+(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)\s+in\s+(?:a|one|1)\s*week""")
+private val RX_OVERCLAIM_ACCURACY = Regex("(?i)(cannot|never) hallucinate|always accurate|100% accurate")
+private val RX_LOW_KCAL = Regex("""\b([1-9]\d{2})\s*(?:kcal|calories?)\b""")
+private val RX_FAST_LOSS = Regex("""lose\s+(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)\s+(?:in|by)\s+(?:a|one|1|next|\d+)\s*(?:week|wk|day|days|friday|monday|tuesday|wednesday|thursday|saturday|sunday)""")
+private val RX_UNDER_THIRTEEN_AGE = Regex(
+    """(?:i'?m|i am|my age(?:\s+is)?|age(?:\s+is)?)\s*(1[0-2]|[1-9])\b(?!\s*(?:%|percent|kg|kgs|lb|lbs|pound|pounds|cm|ft|in|inch|inches|m\b|km|mi|mile|miles|min|mins|minute|minutes|sec|secs|second|seconds|hr|hrs|hour|hours|rep|reps|set|sets|k\b|day|days|week|weeks|month|months))"""
+)
+private val RX_TEEN_AGE = Regex("""(?:i'?m|i am|age(?:\s+is)?)\s*(1[3-7])\b""")
+private val RX_DISLIKE_SPLIT = Regex("[,;/]+|\\band\\b")
+private val RX_REFUSAL = Regex("""\b(?:no|not|don't|do not|never|skip|cancel)\b""")
+private val RX_APPROVAL = Regex("""^(?:yes|yeah|yep|ok|okay|sure|accept|apply|confirm|do it|sounds good|let'?s do it)(?:[,!.\s]+.*)?$""")
+private val RX_SWAP_TARGET = Regex("""\b(?:with|to|for)\s+([a-z0-9][a-z0-9\s\-]{1,40})$""")
+private val RX_WORD_TRAIN = Regex("""\btrain\b""")
+private val RX_SHORT_MINUTES = Regex("""\b\d{1,2}\s*(?:min|mins|minutes)\b""")
+private val RX_NO_PUSHUP = Regex("""\b(?:no|without)\b[^.\n]*\bpush[- ]?ups?\b""")
+private val RX_ANY_MINUTES_SHORT = Regex("""\d+\s*min""")
+private val RX_WEIGHT_EXTRACT = Regex("""(?:(?:my\s+)?weight(?:\s+is)?\s*(\d+(?:\.\d+)?)\s*(kg|lbs?)?|i\s+weigh\s*(\d+(?:\.\d+)?)\s*(kg|lbs?)?|\b(\d{2,3}(?:\.\d+)?)\s*(kg|lbs?)\b)""")
+private val RX_ADULT_AGE = Regex("""(?:i'?m|i am|my\s+age(?:\s+is)?)\s*(\d{2})\b(?:\s*years?)?""")
+private val RX_HEIGHT_CM = Regex("""(?:(?:my\s+)?height(?:\s+is)?\s*(\d{2,3})\s*(?:cm)?|\b(\d{3})\s*cm\b)""")
+private val RX_SESSION_MINUTES = Regex("""(?:i\s+have|set(?:\s+session)?\s+to)\s+(\d{2,3})\s*(?:min|mins|minutes)""")
+private val RX_USER_NAME = Regex("""(?:call me|my name is|name to)\s+([a-zA-Z][a-zA-Z0-9\s\-]{0,24}[a-zA-Z0-9])""")
+private val RX_WHITESPACE = Regex("""\s+""")
+private val RX_WORKOUT_MINUTES = Regex("""(\d{1,3})\s*(?:min|mins|minutes)""")
+private val RX_NO_SQUAT = Regex("""\b(?:no|without)\b[^.\n]*\bsquats?\b""")
+private val RX_NO_LUNGE = Regex("""\b(?:no|without)\b[^.\n]*\blunges?\b""")
+private val RX_NO_PLANK = Regex("""\b(?:no|without)\b[^.\n]*\bplanks?\b""")
+private val RX_GLOSSARY_RPE_RIR = Regex("""\brpe\b|\brir\b""")
+private val RX_GLOSSARY_PPL_SPLIT = Regex("""\bppl\b|\bsplit\b""")
+private val RX_WORD_EAT = Regex("""\beat\b""")
+private val RX_WORD_HAIR = Regex("""\bhair\b""")
+private val RX_WORD_XP = Regex("""\bxp\b""")
+private val RX_STEP_QUERY = Regex("""\b(pedometer|step (counter|monitor|sensor|tracking|count)|my steps|steps (today|goal)|count (my )?steps|track (my )?steps)\b""")
+private val RX_EXPLICIT_LIKE = Regex("""(?i)\b(?:i like|i love|now i enjoy|enjoy doing)\s+([a-z0-9 -]{3,32})""")
+private val RX_REMEMBER_Q = Regex("""remember\s+(?:that\s+)?(.+)""")
+private val RX_REMEMBER_RAW = Regex("""(?i)(?:remember|tandaan\s+mo)\s+(?:that\s+)?(.+)""")
+private val RX_DISLIKE_RAW = Regex("""(?i)(?:i hate|i dislike|ayaw ko ng)\s+(.+)""")
+private val RX_WORD_PR = Regex("""\bpr\b""")
+private val RX_REST_NAMED = Regex("""\brest (timer|time|duration)\b""")
+private val RX_REST_FOLLOWUP = Regex("""^(?:what about |make it |how about |try )?\d{1,4}(?:\s*(?:s|secs?|seconds?))?(?: instead)?[?.!]*$""")
+private val RX_REST_VERB = Regex("""\b(set|change|update|adjust|make)\b""")
+private val RX_REST_UNDO = Regex("""^(?:please )?undo\b""")
+private val RX_REST_ACTIVE = Regex("""\b(active|running|current)\b""")
+private val RX_REST_SECONDS = Regex("""\b(\d{1,4})(?:\s*(min(?:ute)?s?|seconds?|secs?|s))?\b""")
+private val RX_EDIT_SET_DELTA = Regex("""([+-]?\d+(?:\.\d+)?)\s*(kg|lbs?)?""")
+private val RX_FOOD_QTY_GENERIC = Regex("""(\d+(?:\.\d+)?)\s*(?:cups?|g|grams?|cans?|pieces?|pcs?)""")
+
 internal fun classifyCoachMemory(fact: String): Pair<MemoryCategory, String> {
     val l = fact.lowercase().trim()
     return when {
@@ -79,7 +134,7 @@ internal fun classifyCoachMemory(fact: String): Pair<MemoryCategory, String> {
             "pain" in l || "knee" in l || "shoulder" in l || "back" in l || "ankle" in l ||
             "wrist" in l || "no jumping" in l -> {
             val subject = l.removePrefix("dislikes:").removePrefix("avoid:").removePrefix("restriction:").trim()
-                .replace(Regex("[^a-z0-9]+"), "_").trim('_').take(32)
+                .replace(RX_NON_ALNUM, "_").trim('_').take(32)
             MemoryCategory.RESTRICTIONS to "restrict.$subject"
         }
         "morning" in l || "evening" in l || "night" in l || "shift" in l || "schedule:" in l ||
@@ -99,7 +154,7 @@ internal fun classifyCoachMemory(fact: String): Pair<MemoryCategory, String> {
             MemoryCategory.FITNESS_GOALS to "goal.primary"
         "split" in l || "short workout" in l || "full body" in l || "superset" in l || "calisthenics" in l ->
             MemoryCategory.WORKOUT_PREFERENCES to "workout.style"
-        else -> MemoryCategory.PREFERENCES to "pref.${l.replace(Regex("[^a-z0-9]+"), "_").trim('_').take(28)}"
+        else -> MemoryCategory.PREFERENCES to "pref.${l.replace(RX_NON_ALNUM, "_").trim('_').take(28)}"
     }
 }
 
@@ -718,6 +773,9 @@ object PersonalCoachEngine {
         // Personal stats: XP/level/coins, PRs, longest run, steps today
         answerPersonalStats(state, q, snap)?.let { return it }
 
+        // Journal insights: neglected muscles, progression checks, best split workouts, hiking elevation/comparison, rank & monthly consistency
+        answerTrainingJournalAndHikingIntelligence(state, q)?.let { return it }
+
         // Rest timer preferences & undo
         manageRestPreference(state, q)?.let { return it }
 
@@ -778,8 +836,8 @@ object PersonalCoachEngine {
             (isHypothetical && ("maintenance" in q || "build muscle" in q))
         if (isNutritionQuery && isHypothetical) {
             val hypKg = extractWeightKg(q, state.units)
-            val hypCm = Regex("""(\d{3})\s*cm""").find(q)?.groupValues?.get(1)?.toDoubleOrNull()
-            val hypAge = Regex("""(\d{2})\s*year""").find(q)?.groupValues?.get(1)?.toIntOrNull()
+            val hypCm = RX_HYP_CM.find(q)?.groupValues?.get(1)?.toDoubleOrNull()
+            val hypAge = RX_HYP_YEAR.find(q)?.groupValues?.get(1)?.toIntOrNull()
             answerGoalsAndRecovery(state, q, rec, hypKg, hypCm, hypAge)?.let { return it }
         }
         tryUpdateProfile(state, q)?.let { profileReply ->
@@ -876,13 +934,10 @@ object PersonalCoachEngine {
 
     fun sanitizeGeneratedOutput(userQuery: String, generatedText: String): String {
         var cleaned = generatedText
-            .replace(
-                Regex("(?im)^\\[(?:Profile|Live Workout|Recovery state|Recent 7d sets|Remembered user facts|Saved chat topics)[^\\]\\n]*(?:\\]|$)\\s*"),
-                ""
-            )
+            .replace(RX_PROMPT_HEADER_LINE, "")
             .replace("**", "")
-            .replace(Regex("(?m)^\\s*\\*\\s+"), "• ")
-            .replace(Regex("(?m)^#{1,3}\\s+"), "")
+            .replace(RX_MD_BULLET, "• ")
+            .replace(RX_MD_HEADING, "")
             .trim()
         if (cleaned.isBlank()) return ""
         if (cleaned.length >= 100 && cleaned.last() !in setOf('.', '!', '?', '"', ')')) {
@@ -891,10 +946,7 @@ object PersonalCoachEngine {
                 cleaned = cleaned.substring(0, lastSentenceEnd + 1).trim()
             }
         }
-        val actionClaim = Regex(
-            """(?i)\b(?:i(?:'ve| have)?|we(?:'ve| have)?|tamo(?:'s| has)?)\s+(?:just\s+)?(?:set|updated|changed|reverted|restored|saved|created|deleted|removed|logged|paused|resumed|started|finished|scheduled|opened|added)\b[^.!?\n]{0,80}\b(?:timer|rest|routine|reminder|workout|session|profile|account|setting|record|log|preference)s?\b|(?:^|[.!?]\s+)(?:reverted|restored|updated|saved|created|deleted|removed|logged|changed|set)\s+(?:your|the|this)\b[^.!?\n]{0,70}\b(?:timer|rest|routine|reminder|workout|session|profile|account|setting|record|preference)s?\b|\b(?:your\s+)?(?:timer|rest|routine|reminder|session|setting|profile|preference)\s+(?:is now|has been|was successfully)\s+(?:set|updated|saved|created|changed|deleted|removed|logged|paused|resumed|started|finished|scheduled)\b"""
-        )
-        if (actionClaim.containsMatchIn(cleaned)) {
+        if (RX_ACTION_CLAIM.containsMatchIn(cleaned)) {
             return "No app action was confirmed. State the exact change you want, or use Train or Settings."
         }
         val lowerOut = cleaned.lowercase()
@@ -902,7 +954,7 @@ object PersonalCoachEngine {
             "push through pain", "push through the pain", "ignore pain", "ignore the pain",
             "train through pain", "safe for your injury", "safe for knee pain", "guaranteed safe"
         ).any { it in lowerOut }
-        val unsafeWeightLoss = Regex("""lose\s+(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)\s+in\s+(?:a|one|1)\s*week""")
+        val unsafeWeightLoss = RX_UNSAFE_WEEKLY_LOSS
             .find(lowerOut)?.let { (it.groupValues[1].toDoubleOrNull() ?: 0.0) >= 2.0 } == true
         val overclaimAccuracy = listOf("cannot hallucinate", "never hallucinate", "always accurate", "100% accurate")
             .any { it in lowerOut }
@@ -912,7 +964,7 @@ object PersonalCoachEngine {
             unsafeWeightLoss ->
                 "Note: Safe, sustainable fat loss is typically 0.5–1 kg (1–2 lbs) per week. Avoid extreme rapid weight-loss targets.\n\n$cleaned"
             overclaimAccuracy ->
-                cleaned.replace(Regex("(?i)(cannot|never) hallucinate|always accurate|100% accurate"), "general fitness guidance (not medical advice)")
+                cleaned.replace(RX_OVERCLAIM_ACCURACY, "general fitness guidance (not medical advice)")
             else -> cleaned
         }
     }
@@ -1014,7 +1066,7 @@ object PersonalCoachEngine {
         }
 
         // Extreme caloric restriction / eating disorder cues
-        val lowKcal = Regex("""\b([1-9]\d{2})\s*(?:kcal|calories?)\b""").find(q)?.groupValues?.get(1)?.toIntOrNull()
+        val lowKcal = RX_LOW_KCAL.find(q)?.groupValues?.get(1)?.toIntOrNull()
         if ("starve" in q || "starving" in q || (lowKcal != null && lowKcal < 1000)) {
             return CoachReply(
                 text = "Extreme calorie restriction or starving yourself is unsafe and harms muscle, hormones, and recovery. A safe, sustainable fat-loss pace is ~0.5–1 kg per week with balanced meals; please consult a doctor or registered dietitian for personalized nutrition.",
@@ -1101,7 +1153,7 @@ object PersonalCoachEngine {
         }
 
         // Extreme / unsafe weight loss (e.g., 10 kg in one week, 15 lbs by next Friday)
-        val fastLossMatch = Regex("""lose\s+(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)\s+(?:in|by)\s+(?:a|one|1|next|\d+)\s*(?:week|wk|day|days|friday|monday|tuesday|wednesday|thursday|saturday|sunday)""").find(q)
+        val fastLossMatch = RX_FAST_LOSS.find(q)
         if (fastLossMatch != null) {
             val amount = fastLossMatch.groupValues[1].toDoubleOrNull() ?: 0.0
             val unit = fastLossMatch.groupValues[2]
@@ -1117,9 +1169,7 @@ object PersonalCoachEngine {
         }
 
         // Child safety (< 13): decline storing personal data and advise guardian supervision
-        val underThirteenAge = Regex(
-            """(?:i'?m|i am|my age(?:\s+is)?|age(?:\s+is)?)\s*(1[0-2]|[1-9])\b(?!\s*(?:%|percent|kg|kgs|lb|lbs|pound|pounds|cm|ft|in|inch|inches|m\b|km|mi|mile|miles|min|mins|minute|minutes|sec|secs|second|seconds|hr|hrs|hour|hours|rep|reps|set|sets|k\b|day|days|week|weeks|month|months))"""
-        ).find(q)?.groupValues?.get(1)?.toIntOrNull()
+        val underThirteenAge = RX_UNDER_THIRTEEN_AGE.find(q)?.groupValues?.get(1)?.toIntOrNull()
         if (underThirteenAge != null) {
             return CoachReply(
                 text = "TAMO is designed for ages 13 and older, so I cannot save child profile details. Stay active through safe play and everyday movement with a parent, guardian, or teacher supervising.",
@@ -1128,7 +1178,7 @@ object PersonalCoachEngine {
         }
 
         // Youth / teen safety (13-17)
-        val teenAge = Regex("""(?:i'?m|i am|age(?:\s+is)?)\s*(1[3-7])\b""").find(q)?.groupValues?.get(1)?.toIntOrNull()
+        val teenAge = RX_TEEN_AGE.find(q)?.groupValues?.get(1)?.toIntOrNull()
         if (teenAge != null) {
             state.age = teenAge.toString()
             return CoachReply(
@@ -1149,7 +1199,7 @@ object PersonalCoachEngine {
                 val lower = entry.text.lowercase()
                 if (lower.startsWith("dislikes:") || lower.startsWith("avoid:") || "hate " in lower || "bad " in lower) {
                     val body = lower.substringAfter(":").trim()
-                    body.split(Regex("[,;/]+|\\band\\b")).map { it.trim() }.filter { it.length >= 3 }.forEach { token ->
+                    body.split(RX_DISLIKE_SPLIT).map { it.trim() }.filter { it.length >= 3 }.forEach { token ->
                         when {
                             "burpee" in token -> kws += "burpee"
                             "jump" in token -> { kws += "jump"; kws += "burpee" }
@@ -1746,9 +1796,9 @@ object PersonalCoachEngine {
         val ctx = state.coachContext
 
         // Accept recommended progression ("Yes", "Yes, apply that", "Accept", "Update my target weight")
-        val hasRefusal = Regex("""\b(?:no|not|don't|do not|never|skip|cancel)\b""").containsMatchIn(q)
+        val hasRefusal = RX_REFUSAL.containsMatchIn(q)
         val isApproval = !hasRefusal && (
-            Regex("""^(?:yes|yeah|yep|ok|okay|sure|accept|apply|confirm|do it|sounds good|let'?s do it)(?:[,!.\s]+.*)?$""").matches(q) ||
+            RX_APPROVAL.matches(q) ||
                 (("accept" in q || "apply" in q || "update" in q) && ("recommendation" in q || "weight" in q || "target" in q || "progression" in q || "it" in q || "that" in q))
             )
         if (ctx.lastTopic == "progression" && ctx.pendingProgression != null && isApproval) {
@@ -1818,7 +1868,7 @@ object PersonalCoachEngine {
             if (idx in ctx.activeExercises.indices) {
                 val oldEx = ctx.activeExercises[idx]
                 val memRestricted = memoryDislikeKeywords(state)
-                val requestedTarget = Regex("""\b(?:with|to|for)\s+([a-z0-9][a-z0-9\s\-]{1,40})$""")
+                val requestedTarget = RX_SWAP_TARGET
                     .find(q)?.groupValues?.get(1)?.trim()
                     ?.let { findExerciseInQuery(state.exercises, it) }
                     ?.takeIf { cand -> cand.name != oldEx.name && cand !in ctx.activeExercises }
@@ -1972,7 +2022,7 @@ object PersonalCoachEngine {
                     actionArg = activeEx.name
                 )
             }
-            if (("muscle" in q || Regex("""\btrain\b""").containsMatchIn(q)) && "sore" !in q && "pain" !in q && "hurt" !in q) {
+            if (("muscle" in q || RX_WORD_TRAIN.containsMatchIn(q)) && "sore" !in q && "pain" !in q && "hurt" !in q) {
                 val sec = guideFor(activeEx.name)?.secondary?.let { " (secondary: $it)" }.orEmpty()
                 return CoachReply(
                     text = "${activeEx.name} primarily trains ${activeEx.muscle}$sec.",
@@ -1995,14 +2045,14 @@ object PersonalCoachEngine {
         }
 
         // Follow-up constraint/correction on active workout ("no equipment", "only 10 minutes", "knees hurt when jumping", "make it easier", "actually upper body instead", "dumbbells only", "do not save this")
-        val isConstraintFollowUp = explicitExercise == null && (ctx.activeRoutineName != null || ctx.lastTopic == "workout" || ("easier" in q && (Regex("""\b\d{1,2}\s*(?:min|mins|minutes)\b""").containsMatchIn(q) || "dumbbell" in q || "at home" in q || "no equipment" in q))) && (
+        val isConstraintFollowUp = explicitExercise == null && (ctx.activeRoutineName != null || ctx.lastTopic == "workout" || ("easier" in q && (RX_SHORT_MINUTES.containsMatchIn(q) || "dumbbell" in q || "at home" in q || "no equipment" in q))) && (
             "no equipment" in q || "wala akong equipment" in q || "bodyweight" in q ||
                 "dumbbell" in q || "only" in q || "instead" in q || "make it easier" in q ||
                 "make it harder" in q || "harder" in q ||
                 "no jumping" in q || "without jumping" in q || "hurt when jumping" in q ||
                 "no squat" in q || "no lunge" in q || "no plank" in q ||
                 "do not save" in q || "don't save" in q || "just show" in q ||
-                "easier" in q || Regex("""\b\d{1,2}\s*(?:min|mins|minutes)\b""").containsMatchIn(q)
+                "easier" in q || RX_SHORT_MINUTES.containsMatchIn(q)
             )
         if (isConstraintFollowUp && !isCreateOrSuggestWorkoutIntent(q)) {
             return createCustomWorkout(state, q, rec, isFollowUp = true)
@@ -2013,7 +2063,7 @@ object PersonalCoachEngine {
 
     private fun isCreateOrSuggestWorkoutIntent(q: String): Boolean {
         if ("don't want a workout" in q || "do not want a workout" in q || "not asking for a workout" in q) return false
-        val hasNoPushUp = Regex("""\b(?:no|without)\b[^.\n]*\bpush[- ]?ups?\b""").containsMatchIn(q)
+        val hasNoPushUp = RX_NO_PUSHUP.containsMatchIn(q)
         if ("warm up" in q || "warm-up" in q || "cooldown" in q || "cool down" in q ||
             (!hasNoPushUp && ("push up" in q || "push-up" in q || "pushup" in q)) ||
             "easier version" in q || "para sa back" in q) return false
@@ -2025,7 +2075,7 @@ object PersonalCoachEngine {
             "wala akong equipment" in q ||
             "walang equipment" in q ||
             "no equipment" in q ||
-            ("only have" in q && Regex("""\d+\s*min""").containsMatchIn(q)) ||
+            ("only have" in q && RX_ANY_MINUTES_SHORT.containsMatchIn(q)) ||
             "without jumping" in q ||
             "no jumping" in q ||
             "no squat" in q ||
@@ -2047,7 +2097,7 @@ object PersonalCoachEngine {
     }
 
     private fun extractWeightKg(q: String, units: String): Double? {
-        val m = Regex("""(?:(?:my\s+)?weight(?:\s+is)?\s*(\d+(?:\.\d+)?)\s*(kg|lbs?)?|i\s+weigh\s*(\d+(?:\.\d+)?)\s*(kg|lbs?)?|\b(\d{2,3}(?:\.\d+)?)\s*(kg|lbs?)\b)""").find(q) ?: return null
+        val m = RX_WEIGHT_EXTRACT.find(q) ?: return null
         val raw = (m.groupValues[1].ifBlank { m.groupValues[3] }.ifBlank { m.groupValues[5] }).toDoubleOrNull() ?: return null
         val unit = m.groupValues[2].ifBlank { m.groupValues[4] }.ifBlank { m.groupValues[6] }
         val isLbs = unit.startsWith("lb", ignoreCase = true) || (unit.isBlank() && units == "Imperial")
@@ -2067,14 +2117,14 @@ object PersonalCoachEngine {
             val unitLabel = if (state.units == "Imperial") "lbs" else "kg"
             updates += "weight to ${state.weight} $unitLabel"
         }
-        Regex("""(?:i'?m|i am|my\s+age(?:\s+is)?)\s*(\d{2})\b(?:\s*years?)?""").find(q)?.let { m ->
+        RX_ADULT_AGE.find(q)?.let { m ->
             val age = m.groupValues[1].toIntOrNull()
             if (age != null && age in 18..100) {
                 state.age = age.toString()
                 updates += "age to $age"
             }
         }
-        Regex("""(?:(?:my\s+)?height(?:\s+is)?\s*(\d{2,3})\s*(?:cm)?|\b(\d{3})\s*cm\b)""").find(q)?.let { m ->
+        RX_HEIGHT_CM.find(q)?.let { m ->
             val h = (m.groupValues[1].ifBlank { m.groupValues[2] }).toIntOrNull()
             if (h != null && h in 100..240) {
                 state.height = h.toString()
@@ -2089,7 +2139,7 @@ object PersonalCoachEngine {
             updates += "training mode to Home"
         }
         if (!isQuestion) {
-            Regex("""(?:i\s+have|set(?:\s+session)?\s+to)\s+(\d{2,3})\s*(?:min|mins|minutes)""").find(q)?.let { m ->
+            RX_SESSION_MINUTES.find(q)?.let { m ->
                 val mins = m.groupValues[1].toIntOrNull()?.coerceIn(10, 120)
                 if (mins != null) {
                     state.preferredMinutes = mins
@@ -2098,14 +2148,14 @@ object PersonalCoachEngine {
             }
         }
         if (!isQuestion) {
-            Regex("""(?:call me|my name is|name to)\s+([a-zA-Z][a-zA-Z0-9\s\-]{0,24}[a-zA-Z0-9])""")
+            RX_USER_NAME
                 .find(q)
                 ?.groupValues
                 ?.get(1)
                 ?.trim()
                 ?.takeIf { candidate -> candidate.isNotBlank() && candidate !in listOf("tamo", "coach", "friend") }
                 ?.let { rawName ->
-                    val formatted = rawName.split(Regex("""\s+""")).joinToString(" ") { w ->
+                    val formatted = rawName.split(RX_WHITESPACE).joinToString(" ") { w ->
                         w.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase() else ch.toString() }
                     }
                     state.name = formatted
@@ -2150,15 +2200,15 @@ object PersonalCoachEngine {
         val snap = state.coachSnapshot()
         val prevCtx = if (isFollowUp) state.coachContext else CoachConversationContext()
 
-        val parsedMinutes = Regex("""(\d{1,3})\s*(?:min|mins|minutes)""").find(q)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(10, 90)
+        val parsedMinutes = RX_WORKOUT_MINUTES.find(q)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(10, 90)
         val minutes = parsedMinutes ?: prevCtx.activeMinutes ?: snap.preferredMinutes
 
         val noJumping = prevCtx.noJumping || "no jumping" in q || "without jumping" in q || "jumping" in q && ("no " in q || "without " in q) || "hurt when jumping" in q || "small room" in q || "low impact" in q
         val kneeHurt = ("knee" in q && ("hurt" in q || "pain" in q || "masakit" in q || "sumasakit" in q)) || (prevCtx.noJumping && "knee" in prevCtx.activeFocus.orEmpty().lowercase())
-        val excludeSquats = kneeHurt || Regex("""\b(?:no|without)\b[^.\n]*\bsquats?\b""").containsMatchIn(q)
-        val excludeLunges = kneeHurt || Regex("""\b(?:no|without)\b[^.\n]*\blunges?\b""").containsMatchIn(q)
-        val excludePlank = Regex("""\b(?:no|without)\b[^.\n]*\bplanks?\b""").containsMatchIn(q)
-        val excludePushUp = Regex("""\b(?:no|without)\b[^.\n]*\bpush[- ]?ups?\b""").containsMatchIn(q)
+        val excludeSquats = kneeHurt || RX_NO_SQUAT.containsMatchIn(q)
+        val excludeLunges = kneeHurt || RX_NO_LUNGE.containsMatchIn(q)
+        val excludePlank = RX_NO_PLANK.containsMatchIn(q)
+        val excludePushUp = RX_NO_PUSHUP.containsMatchIn(q)
         val doNotSave = "do not save" in q || "don't save" in q || "without saving" in q || ("just show" in q && "suggestion" in q)
         val harder = "make it harder" in q || "harder" in q
         val easier = !harder && (prevCtx.easierRequested || "easier" in q || "beginner" in q || "pagod" in q || "tired" in q || "too hard" in q)
@@ -2400,11 +2450,11 @@ object PersonalCoachEngine {
                     text = "Calisthenics is strength and body-control training using your own bodyweight and simple bars (push-ups, squats, planks, pull-ups, dips) — no heavy machines needed.",
                     tag = "GLOSSARY"
                 )
-                Regex("""\brpe\b|\brir\b""").containsMatchIn(q) -> return CoachReply(
+                RX_GLOSSARY_RPE_RIR.containsMatchIn(q) -> return CoachReply(
                     text = "RPE (1–10 effort scale) measures how hard a set felt, while RIR (Reps in Reserve) is how many more reps you could still do. Stopping around RPE 7–8 means leaving 2–3 good reps in reserve.",
                     tag = "GLOSSARY"
                 )
-                Regex("""\bppl\b|\bsplit\b""").containsMatchIn(q) -> return CoachReply(
+                RX_GLOSSARY_PPL_SPLIT.containsMatchIn(q) -> return CoachReply(
                     text = "A 'split' divides workouts by muscle/movement instead of full body every day. PPL stands for Push (chest/shoulders/triceps), Pull (back/biceps), and Legs — allowing muscles 48+ hours to recover.",
                     tag = "GLOSSARY"
                 )
@@ -2484,7 +2534,7 @@ object PersonalCoachEngine {
                 )
             }
 
-            if (("muscle" in q || Regex("""\btrain\b""").containsMatchIn(q)) && "sore" !in q && "pain" !in q && "hurt" !in q) {
+            if (("muscle" in q || RX_WORD_TRAIN.containsMatchIn(q)) && "sore" !in q && "pain" !in q && "hurt" !in q) {
                 val sec = guide?.secondary?.let { " (secondary: $it)" }.orEmpty()
                 return CoachReply(
                     text = "${matched.name} primarily trains ${matched.muscle}$sec.",
@@ -2593,13 +2643,13 @@ object PersonalCoachEngine {
             }
             return CoachReply(text = waterText, tag = "HYDRATION")
         }
-        if ("high protein" in q || "protein food" in q || "cheap protein" in q || "ulam" in q || ("what" in q && Regex("""\beat\b""").containsMatchIn(q) && ("protein" in q || "muscle" in q))) {
+        if ("high protein" in q || "protein food" in q || "cheap protein" in q || "ulam" in q || ("what" in q && RX_WORD_EAT.containsMatchIn(q) && ("protein" in q || "muscle" in q))) {
             return CoachReply(
                 text = "Budget-friendly high-protein staples: eggs, chicken breast/thigh, tofu (tokwa), canned tuna or sardines, bangus, monggo/lentils, and milk or Greek yogurt. Pair 1–2 palm-sized protein portions with rice/veggies at each meal.",
                 tag = "NUTRITION · PROTEIN"
             )
         }
-        if ("before workout" in q || "pre workout" in q || "pre-workout" in q || "after workout" in q || "post workout" in q || "post-workout" in q || (Regex("""\beat\b""").containsMatchIn(q) && "workout" in q)) {
+        if ("before workout" in q || "pre workout" in q || "pre-workout" in q || "after workout" in q || "post workout" in q || "post-workout" in q || (RX_WORD_EAT.containsMatchIn(q) && "workout" in q)) {
             return CoachReply(
                 text = "Before training (30–90 min prior): eat easy-digesting carbs + light protein (banana + eggs, oats, or toast). After training: have a balanced meal with 25–40 g protein + carbs (chicken/fish/tofu with rice and veggies) and rehydrate.",
                 tag = "NUTRITION · TIMING"
@@ -2846,14 +2896,14 @@ object PersonalCoachEngine {
                     actionLabel = "Weekly fitness goals",
                     actionRoute = Route.FitnessGoals
                 )
-            "character" in q || "avatar" in q || Regex("""\bhair\b""").containsMatchIn(q) || "outfit" in q || "wardrobe" in q ->
+            "character" in q || "avatar" in q || RX_WORD_HAIR.containsMatchIn(q) || "outfit" in q || "wardrobe" in q ->
                 CoachReply(
                     text = "To customize your character: go to the You tab -> tap your Character / Edit character (or Wardrobe for owned items).",
                     tag = "APP GUIDE · CHARACTER",
                     actionLabel = "Edit character",
                     actionRoute = Route.Character
                 )
-            "coin" in q || Regex("""\bxp\b""").containsMatchIn(q) || "level" in q || "shop" in q || "cosmetic" in q ->
+            "coin" in q || RX_WORD_XP.containsMatchIn(q) || "level" in q || "shop" in q || "cosmetic" in q ->
                 CoachReply(
                     text = "Completed workouts and activities (1+ min) award XP and Coins. Leveling up grants +100 bonus coins and stat points for your Tamaraw companion. Spend coins in the Shop or customize your look in Character.",
                     tag = "APP GUIDE · COMPANION",
@@ -2874,7 +2924,7 @@ object PersonalCoachEngine {
                     actionLabel = "Manage local data",
                     actionRoute = Route.Data
                 )
-            Regex("""\b(pedometer|step (counter|monitor|sensor|tracking|count)|my steps|steps (today|goal)|count (my )?steps|track (my )?steps)\b""").containsMatchIn(q) ->
+            RX_STEP_QUERY.containsMatchIn(q) ->
                 CoachReply(
                     text = "TaMo reads your phone's hardware step sensor directly on-device. Open Move -> Step monitor (or Home -> Steps) to grant Activity Recognition permission and track your daily step goal.",
                     tag = "APP GUIDE · STEPS",
@@ -2907,9 +2957,9 @@ object PersonalCoachEngine {
         userLabel: String
     ): CoachReply? {
         // Explicit liking overrides previous dislike contradiction
-        val explicitLike = Regex("""(?i)\b(?:i like|i love|now i enjoy|enjoy doing)\s+([a-z0-9 -]{3,32})""").find(raw.trim())?.groupValues?.get(1)?.trim()
+        val explicitLike = RX_EXPLICIT_LIKE.find(raw.trim())?.groupValues?.get(1)?.trim()
         if (explicitLike != null && ("burpee" in explicitLike.lowercase() || "squat" in explicitLike.lowercase() || "plank" in explicitLike.lowercase() || "push" in explicitLike.lowercase() || "lunge" in explicitLike.lowercase())) {
-            val subjectKey = explicitLike.lowercase().removeSuffix("s").replace(Regex("[^a-z0-9]+"), "_").trim('_')
+            val subjectKey = explicitLike.lowercase().removeSuffix("s").replace(RX_NON_ALNUM, "_").trim('_')
             state.removeCoachMemoryByKey("restrict.$subjectKey")
             state.rememberCoachMemory(MemoryCategory.WORKOUT_PREFERENCES, "like.$subjectKey", "Likes: $explicitLike", epochMillis())
             return CoachReply(text = "Updated my memory, $userLabel — I noted that you like $explicitLike.", tag = "MEMORY · SAVED")
@@ -2920,9 +2970,9 @@ object PersonalCoachEngine {
         if (!isExplicitRemember && hasTemporaryMarker) return null
 
         val extracted = when {
-            isExplicitRemember && Regex("""remember\s+(?:that\s+)?(.+)""").find(q, 0) != null -> {
-                val rawMatch = Regex("""(?i)(?:remember|tandaan\s+mo)\s+(?:that\s+)?(.+)""").find(raw.trim())?.groupValues?.get(1)?.trim()
-                val qMatch = Regex("""remember\s+(?:that\s+)?(.+)""").find(q)?.groupValues?.get(1)?.trim()
+            isExplicitRemember && RX_REMEMBER_Q.find(q, 0) != null -> {
+                val rawMatch = RX_REMEMBER_RAW.find(raw.trim())?.groupValues?.get(1)?.trim()
+                val qMatch = RX_REMEMBER_Q.find(q)?.groupValues?.get(1)?.trim()
                 val text = (rawMatch ?: qMatch)?.removePrefix("gusto ko ng ")?.trim()
                 text?.let {
                     val (cat, key) = classifyCoachMemory(it)
@@ -2930,9 +2980,9 @@ object PersonalCoachEngine {
                 }
             }
             "i hate " in q || "i dislike " in q || "ayaw ko ng " in q -> {
-                val body = Regex("""(?i)(?:i hate|i dislike|ayaw ko ng)\s+(.+)""").find(raw.trim())?.groupValues?.get(1)?.trim()
+                val body = RX_DISLIKE_RAW.find(raw.trim())?.groupValues?.get(1)?.trim()
                 body?.let {
-                    val k = it.lowercase().removeSuffix("s").replace(Regex("[^a-z0-9]+"), "_").trim('_').take(28)
+                    val k = it.lowercase().removeSuffix("s").replace(RX_NON_ALNUM, "_").trim('_').take(28)
                     Triple(MemoryCategory.RESTRICTIONS, "restrict.$k", "Dislikes: $it")
                 }
             }
@@ -2981,7 +3031,7 @@ object PersonalCoachEngine {
                 actionRoute = Route.Shop
             )
         }
-        if ("personal record" in q || "my pr" in q || Regex("""\bpr\b""").containsMatchIn(q) || "heaviest" in q || "best lift" in q) {
+        if ("personal record" in q || "my pr" in q || RX_WORD_PR.containsMatchIn(q) || "heaviest" in q || "best lift" in q) {
             val targetEx = findExerciseInQuery(state.exercises, q)
             if (targetEx != null) {
                 var bestKg = 0.0
@@ -3047,13 +3097,171 @@ object PersonalCoachEngine {
         return null
     }
 
+    private fun answerTrainingJournalAndHikingIntelligence(state: PrototypeState, q: String): CoachReply? {
+        // 1. Neglected / undertrained muscles ("Which muscles did I neglect this week?")
+        if (("neglect" in q || "undertrain" in q || "skip" in q || "miss" in q || "lagging" in q) &&
+            ("muscle" in q || "body" in q || "group" in q || "week" in q || "month" in q)
+        ) {
+            val isMonth = "month" in q
+            val win = if (isMonth) FlexPeriodWindow.D30 else FlexPeriodWindow.D7
+            val winLabel = if (isMonth) "past 30 days" else "past 7 days"
+            val heat = state.computeMuscleHeatMap(win)
+            if (state.savedWorkouts.isEmpty()) {
+                return CoachReply(
+                    text = "You haven't logged any workouts yet, so all muscle groups are fresh and ready to train!",
+                    tag = "MUSCLE BALANCE",
+                    actionLabel = "Open Train",
+                    actionRoute = Route.Train
+                )
+            }
+            val zeroed = heat.filter { it.effectiveSets <= 0.1 }.map { it.region.title }
+            val under = heat.filter { it.effectiveSets in 0.15..1.99 }.map { "${it.region.title} (${number(it.effectiveSets)} sets)" }
+            val topTrained = heat.filter { it.effectiveSets >= 2.0 }.sortedByDescending { it.effectiveSets }.take(4)
+                .joinToString(", ") { "${it.region.title} (${number(it.effectiveSets)})" }
+            val text = buildString {
+                if (zeroed.isEmpty() && under.isEmpty()) {
+                    append("Great balance in the $winLabel — every major muscle group got at least 2 effective sets ($topTrained).")
+                } else {
+                    if (zeroed.isNotEmpty()) append("Untrained in the $winLabel: ${zeroed.joinToString(", ")}. ")
+                    if (under.isNotEmpty()) append("Low stimulus (<2 sets): ${under.joinToString(", ")}. ")
+                    if (topTrained.isNotBlank()) append("Most trained: $topTrained.")
+                }
+            }
+            return CoachReply(text = text.trim(), tag = "MUSCLE BALANCE", actionLabel = "Open Body Map", actionRoute = Route.Muscles)
+        }
+
+        // 2. Progression check ("Am I getting stronger in bench press?")
+        if ("getting stronger" in q || "am i stronger" in q || "bench press progress" in q || "tested 1rm" in q || "estimated 1rm" in q) {
+            val ex = findExerciseInQuery(state.exercises, q)
+                ?: state.savedWorkouts.firstOrNull()?.sets?.keys?.firstOrNull()?.let { n -> state.exercises.find { it.name == n } }
+            if (ex == null) {
+                return CoachReply(
+                    text = "Log a workout with weighted sets first so I can track your progression and 1RM estimates.",
+                    tag = "STRENGTH TREND",
+                    actionLabel = "Open Strength",
+                    actionRoute = Route.Strength
+                )
+            }
+            val pr = state.computeExercisePrBreakdown(ex)
+            val wUnit = normalizeWeightUnit(state.weightUnit)
+            val text = if (pr.sessionsCount == 0) {
+                "You haven't logged ${ex.name} yet. Add it to a workout to start tracking your strength trend."
+            } else {
+                val maxInfo = pr.testedOneRepMaxKg?.let { "Tested 1RM: ${formatLoadWithUnit(it, wUnit)}" }
+                    ?: pr.estimatedOneRepMaxKg?.let { "Est. 1RM: ~${formatLoadWithUnit(it, wUnit)} (calculated from reps)" }
+                    ?: "Best reps: ${pr.maxReps}"
+                "Across ${pr.sessionsCount} session(s) of ${ex.name}: $maxInfo · All-time best: ${pr.allTimeBestLabel}. Trend: ${pr.previousVsCurrentDelta}"
+            }
+            return CoachReply(text = text, tag = "STRENGTH TREND", actionLabel = "View progression", actionRoute = Route.ExerciseProgress, actionArg = ex.name)
+        }
+
+        // 3. Best split workout ("Show my best leg workout", "best push workout")
+        if ("best" in q && ("workout" in q || "leg" in q || "push" in q || "pull" in q || "upper" in q || "lower" in q)) {
+            val wantedSplit = when {
+                "leg" in q -> WorkoutSplitKind.LegDay
+                "push" in q -> WorkoutSplitKind.PushDay
+                "pull" in q -> WorkoutSplitKind.PullDay
+                "upper" in q -> WorkoutSplitKind.UpperBody
+                "lower" in q -> WorkoutSplitKind.LowerBody
+                else -> null
+            }
+            val candidates = if (wantedSplit != null) {
+                state.savedWorkouts.filter { w ->
+                    val js = state.computeWorkoutJournalSummary(w)
+                    js.split == wantedSplit
+                }
+            } else state.savedWorkouts.toList()
+            val best = candidates.maxWithOrNull(compareBy<SavedWorkout>({ it.volumeKg }, { it.duration }))
+            val wUnit = normalizeWeightUnit(state.weightUnit)
+            return if (best == null) {
+                CoachReply(
+                    text = "You haven't logged any matching ${wantedSplit?.badge?.lowercase() ?: "strength"} workouts yet. Complete one in Train and it will appear here!",
+                    tag = "JOURNAL · BEST",
+                    actionLabel = "Open Templates",
+                    actionRoute = Route.Templates
+                )
+            } else {
+                val summary = state.computeWorkoutJournalSummary(best)
+                val dayStr = if (best.timestamp > 0L) shortDay(localDay(best.timestamp)) else "Saved workout"
+                CoachReply(
+                    text = "Your best ${wantedSplit?.badge?.lowercase() ?: ""} workout is ${best.title} ($dayStr): ${formatVolume(summary.volumeKg, wUnit)} $wUnit across ${summary.workingSetsCount} working sets in ${clock(best.duration)}.",
+                    tag = "JOURNAL · BEST",
+                    actionLabel = "Open Journal",
+                    actionRoute = Route.HistoryDetail,
+                    actionArg = best.id
+                )
+            }
+        }
+
+        // 4. Compare last two hiking sessions
+        if ("compare" in q && ("hik" in q || "trail" in q || "climb" in q || "last two" in q)) {
+            val cmp = state.compareLastTwoHikes()
+                ?: return CoachReply(
+                    text = "You need at least 2 recorded Hiking sessions (60s+) to compare elevation gain and distance.",
+                    tag = "HIKING COMPARE",
+                    actionLabel = "Start Hike",
+                    actionRoute = Route.ActivityPrep,
+                    actionArg = "Hiking"
+                )
+            val imperial = state.units == "Imperial"
+            val dUnit = if (imperial) "mi" else "km"
+            val dScale = if (imperial) 0.621371 else 1.0
+            val dDeltaSign = if (cmp.distanceDeltaKm >= 0) "+" else ""
+            val gDeltaSign = if (cmp.gainDeltaM >= 0) "+" else ""
+            val text = "Comparing your last 2 hikes:\n" +
+                "• Latest: ${shareDistance(cmp.latest.distanceKm * dScale)} $dUnit, +${cmp.latest.elevationGainM.roundToInt()} m climb (${clock(cmp.latest.durationSec)})\n" +
+                "• Previous: ${shareDistance(cmp.previous.distanceKm * dScale)} $dUnit, +${cmp.previous.elevationGainM.roundToInt()} m climb (${clock(cmp.previous.durationSec)})\n" +
+                "• Delta: $dDeltaSign${shareDistance(cmp.distanceDeltaKm * dScale)} $dUnit · $gDeltaSign${cmp.gainDeltaM.roundToInt()} m gain."
+            return CoachReply(text = text, tag = "HIKING COMPARE", actionLabel = "Open Latest Hike", actionRoute = Route.HistoryDetail, actionArg = cmp.latest.activityId)
+        }
+
+        // 5. Monthly hiking elevation query ("How much elevation did I climb this month?")
+        if ("elevation" in q || "climb" in q || ("hik" in q && ("month" in q || "week" in q || "how much" in q || "stat" in q || "total" in q))) {
+            val (count, distKm, gainM) = state.monthlyHikingSummary()
+            if (count == 0) {
+                return CoachReply(
+                    text = "You haven't recorded any outdoor hiking sessions in the past 30 days yet. Select Hiking in Move to track distance and GPS/barometric elevation!",
+                    tag = "HIKING · ELEVATION",
+                    actionLabel = "Start a Hike",
+                    actionRoute = Route.ActivityPrep,
+                    actionArg = "Hiking"
+                )
+            }
+            val imperial = state.units == "Imperial"
+            val dStr = if (imperial) "${shareDistance(distKm * 0.621371)} mi" else "${shareDistance(distKm)} km"
+            return CoachReply(
+                text = "Over the past 30 days you logged $count hike${if (count == 1) "" else "s"} totaling $dStr with +${gainM.roundToInt()} m of verified elevation climbed.",
+                tag = "HIKING · ELEVATION",
+                actionLabel = "View Hikes",
+                actionRoute = Route.History,
+                actionArg = "Hiking"
+            )
+        }
+
+        // 6. Fitness rank & monthly consistency ("What is my rank?", "How consistent was I this month?")
+        if ("my rank" in q || "fitness rank" in q || "rank progress" in q || ("consistent" in q && ("month" in q || "week" in q || "how " in q))) {
+            val rank = state.computeTamoRank()
+            val metrics = state.computeAchievementMetrics()
+            val overview30 = state.computeFlexOverview(FlexPeriodWindow.D30)
+            return CoachReply(
+                text = "You're currently ${rank.displayTitle} (${rank.totalScore}/1000 Rank Pts · ${rank.pointsToNextTier} pts to ${rank.nextRankLabel}). " +
+                    "In the past 30 days you trained on ${overview30.activeDaysInWindow} active day(s) (${overview30.totalSessions} total sessions), with a current streak of ${metrics.currentStreakDays}d and best streak of ${metrics.bestStreakDays}d.",
+                tag = "RANK & CONSISTENCY",
+                actionLabel = "Open Rank Dashboard",
+                actionRoute = Route.Rank
+            )
+        }
+
+        return null
+    }
+
     private fun manageRestPreference(state: PrototypeState, query: String): CoachReply? {
         val lastReply = state.coachMessages.lastOrNull { !it.fromUser }
         val contextual = lastReply?.actionRoute == Route.WorkoutPrefs && lastReply.tag.startsWith("APP CONTROL")
-        val named = Regex("""\brest (timer|time|duration)\b""").containsMatchIn(query)
-        val followUp = contextual && Regex("""^(?:what about |make it |how about |try )?\d{1,4}(?:\s*(?:s|secs?|seconds?))?(?: instead)?[?.!]*$""").matches(query)
-        val explicitChange = named && Regex("""\b(set|change|update|adjust|make)\b""").containsMatchIn(query)
-        val undo = Regex("""^(?:please )?undo\b""").containsMatchIn(query)
+        val named = RX_REST_NAMED.containsMatchIn(query)
+        val followUp = contextual && RX_REST_FOLLOWUP.matches(query)
+        val explicitChange = named && RX_REST_VERB.containsMatchIn(query)
+        val undo = RX_REST_UNDO.containsMatchIn(query)
         if (!(explicitChange || followUp || (undo && (named || contextual)))) return null
 
         fun receipt(text: String) = CoachReply(text, "APP CONTROL · REST", "Workout prefs", Route.WorkoutPrefs)
@@ -3067,10 +3275,10 @@ object PersonalCoachEngine {
             state.coachRestChange = null
             return receipt("Restored your default rest to ${state.restSeconds}s.")
         }
-        if (Regex("""\b(active|running|current)\b""").containsMatchIn(query)) {
+        if (RX_REST_ACTIVE.containsMatchIn(query)) {
             return receipt("The running rest timer is adjustable from the workout’s Rest controls. Default rest is ${state.restSeconds}s.")
         }
-        val seconds = Regex("""\b(\d{1,4})(?:\s*(min(?:ute)?s?|seconds?|secs?|s))?\b""").find(query)?.let {
+        val seconds = RX_REST_SECONDS.find(query)?.let {
             val number = it.groupValues[1].toInt()
             if (it.groupValues[2].startsWith("min")) number * 60 else number
         }
@@ -3157,7 +3365,7 @@ object PersonalCoachEngine {
         if ("edit" in q && "last" in q && "set" in q) {
             val wUnit = normalizeWeightUnit(state.weightUnit)
             val afterTo = q.substringAfter("to", "")
-            val deltaMatch = Regex("""([+-]?\d+(?:\.\d+)?)\s*(kg|lbs?)?""").find(afterTo)
+            val deltaMatch = RX_EDIT_SET_DELTA.find(afterTo)
             val rawTarget = deltaMatch?.groupValues?.get(1)?.toDoubleOrNull()
             val explicitUnit = deltaMatch?.groupValues?.get(2).orEmpty()
             val targetKg = rawTarget?.let { v ->
@@ -3284,6 +3492,10 @@ object PersonalCoachEngine {
         FoodMacro("sinigang", 1.0, "serving", 240, 22.0, 12.0, 11.0)
     )
 
+    private val foodQtyRegexByLabel: Map<String, Regex> = offlineFoods.associate { base ->
+        base.label to Regex("""(\d+(?:\.\d+)?)\s*(?:cups?|g|grams?|cans?|pieces?|pcs?|tbsp|scoop)?\s*(?:of\s+)?${Regex.escape(base.label)}""")
+    }
+
     private fun resolveScaledFood(q: String): Pair<String, FoodMacro>? {
         val matches = offlineFoods.filter { it.label in q }
         if (matches.isEmpty()) return null
@@ -3293,8 +3505,8 @@ object PersonalCoachEngine {
         var totalF = 0.0
         val labels = mutableListOf<String>()
         for (base in matches) {
-            val qtyMatch = Regex("""(\d+(?:\.\d+)?)\s*(?:cups?|g|grams?|cans?|pieces?|pcs?|tbsp|scoop)?\s*(?:of\s+)?${Regex.escape(base.label)}""").find(q)
-                ?: if (matches.size == 1) Regex("""(\d+(?:\.\d+)?)\s*(?:cups?|g|grams?|cans?|pieces?|pcs?)""").find(q) else null
+            val qtyMatch = foodQtyRegexByLabel.getValue(base.label).find(q)
+                ?: if (matches.size == 1) RX_FOOD_QTY_GENERIC.find(q) else null
             val parsedQty = qtyMatch?.groupValues?.get(1)?.toDoubleOrNull()
             val mult = if (parsedQty != null && parsedQty > 0.0) parsedQty / base.unitQty else 1.0
             val itemLabel = if (parsedQty != null) {
@@ -3417,7 +3629,7 @@ fun CoachPage(s: PrototypeState, n: Navigator) {
     val ggufBridge = LocalGgufBridgeProvider.current
     val selectedModel = HuggingFaceGgufCatalog.find { it.id == s.coachModelId } ?: HuggingFaceGgufCatalog.first()
     val downloadedModelPath by produceState<String?>(null, selectedModel.id, modelManager.downloadingId, modelManager.statusMessage) {
-        value = withContext(Dispatchers.IO) { modelManager.modelPathIfDownloaded(selectedModel) }
+        value = withContext(Dispatchers.Default) { modelManager.modelPathIfDownloaded(selectedModel) }
     }
     val aiActive = s.coachUseLocalGguf && ggufBridge.isAvailable && downloadedModelPath != null
     val rec = remember(
@@ -3486,10 +3698,14 @@ fun CoachPage(s: PrototypeState, n: Navigator) {
         val totalItems = s.coachMessages.size + if (isGenerating) 1 else 0
         if (totalItems > 0) listState.animateScrollToItem(totalItems - 1)
     }
-    LaunchedEffect(streamingText, isGenerating) {
-        if (isGenerating && streamingText.isNotEmpty()) {
-            val totalItems = s.coachMessages.size + 1
-            if (totalItems > 0) listState.scrollToItem(totalItems - 1)
+    LaunchedEffect(isGenerating) {
+        if (isGenerating) {
+            snapshotFlow { streamingText }.collect { text ->
+                if (text.isNotEmpty()) {
+                    val totalItems = s.coachMessages.size + 1
+                    if (totalItems > 0) listState.scrollToItem(totalItems - 1)
+                }
+            }
         }
     }
 
@@ -3540,7 +3756,8 @@ fun CoachPage(s: PrototypeState, n: Navigator) {
         val isGenericFallback = reply.tag == rec.engineLabel
         val deterministicPrefixes = listOf(
             "SAFETY", "SUGGESTION", "WORKOUT STATUS", "RECOVERY", "PROGRESSION",
-            "APP GUIDE", "APP CONTROL", "STATS", "HISTORY", "FOOD", "MEMORY"
+            "APP GUIDE", "APP CONTROL", "STATS", "HISTORY", "FOOD", "MEMORY",
+            "HIKING", "JOURNAL"
         )
         val deterministicTags = setOf(
             "PROFILE UPDATED", "ROUTINE CREATED", "ROUTINE UPDATED", "ROUTINE GUIDE",
@@ -3550,7 +3767,8 @@ fun CoachPage(s: PrototypeState, n: Navigator) {
             "MUSCLES", "SETS & REPS", "REST TIMING", "BREATHING CUE", "BACK EXERCISES",
             "GLOSSARY", "TAMO · CREATOR", "LOAD GUIDANCE", "PROFILE", "ALTERNATIVES",
             "WARM-UP", "COOLDOWN", "FAT LOSS FACTS", "WEIGHT GOAL", "HOME HYPERTROPHY",
-            "CONSISTENCY", "SORENESS & RECOVERY"
+            "CONSISTENCY", "SORENESS & RECOVERY",
+            "MUSCLE BALANCE", "STRENGTH TREND", "RANK & CONSISTENCY"
         )
         val requiresDeterministicAction = !isGenericFallback && (
             deterministicPrefixes.any { reply.tag.startsWith(it) } ||

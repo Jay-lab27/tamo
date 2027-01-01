@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -18,7 +19,33 @@ fun ProgressEditingPage(screen:Screen,s:PrototypeState,n:Navigator){
         Route.ExerciseProgress->{
             var currentExerciseName by remember(screen.arg) { mutableStateOf(s.exercises.find{it.name==screen.arg}?.name ?: s.exercises.first().name) }
             val e=s.exercises.find{it.name==currentExerciseName}?:s.exercises.first()
-            Heading(e.displayName(),"Your completed working sets, compared over time.")
+            val exMapping = remember(e.name, e.muscle) { exerciseAnatomyMapping(e.name, e.muscle) }
+            val femaleProg = remember(s.gender, s.exerciseAthlete) {
+                s.exerciseAthlete == ExerciseAthleteVariant.Female || s.gender.equals("Female", ignoreCase = true)
+            }
+            Kicker("${e.muscle.uppercase()} · ${e.equipmentLabel().uppercase()}", red = true)
+            Heading(e.displayName(),"Completed working sets, progression & target muscle involvement.")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(TileShape)
+                    .background(androidx.compose.ui.graphics.Color(0xFF0E0F13))
+                    .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.13f), TileShape)
+                    .clickable { n.go(Route.Exercise, e.name) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AnatomicalSilhouetteStripPreview(femaleProg, exMapping)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("TARGET MUSCLES", fontFamily = LocalTamoType.current.mono, fontSize = 9.5.sp, letterSpacing = 1.sp, color = signalInk(), fontWeight = FontWeight.Bold)
+                    Text(exMapping.primaryLabel, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.White)
+                    if (exMapping.supportingLabel.isNotBlank()) {
+                        Text("Supporting: ${exMapping.supportingLabel}", fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFA0A0AA))
+                    }
+                }
+                Text("Guide →", fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = signalInk())
+            }
             val recordedNames = remember(s.savedWorkouts.size) {
                 s.savedWorkouts.flatMap { it.sets.keys }.distinct().ifEmpty { s.exercises.take(10).map { it.name } }
             }
@@ -40,8 +67,10 @@ fun ProgressEditingPage(screen:Screen,s:PrototypeState,n:Navigator){
             else {
                 val recentPoints = points.takeLast(20)
                 val labels = recentPoints.map { p -> if (p.workout.timestamp > 0) shortDay(localDay(p.workout.timestamp)) else "Session" }
-                Panel{Stat(number(points.maxOf(::value)),"BEST IN PERIOD",unit);Text("${points.size} saved sessions · ${periodLabel(period).lowercase()}",fontSize=12.sp)
-                    TrendLine(recentPoints.map(::value), labels, unit)
+                Panel(dark = true) {
+                    Stat(number(points.maxOf(::value)),"BEST IN PERIOD",unit)
+                    Text("${points.size} saved sessions · ${periodLabel(period).lowercase()}",fontSize=12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlexInteractiveLineChart(recentPoints.map(::value), labels, unit, heightDp = 148)
                 }
                 if(points.size>=2){val current=value(points.last());val previous=value(points[points.lastIndex-1]);val delta=current-previous
                     Text("Latest: ${number(current)} $unit · previous: ${number(previous)} $unit · change: ${if(delta>0)"+" else ""}${number(delta)} $unit",fontWeight=FontWeight.SemiBold)

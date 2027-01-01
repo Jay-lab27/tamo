@@ -29,9 +29,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import com.example.tamo.character.*
-import org.jetbrains.compose.resources.painterResource
-import tamo.shared.generated.resources.Res
-import tamo.shared.generated.resources.sample_gym
 import kotlin.math.*
 
 val Signal = Color(0xFFD71921)
@@ -58,18 +55,48 @@ fun Modifier.tamoPressScale(
 
 /** Theme-aware signal red that maintains >= 4.5:1 text/icon contrast on both dark and light surfaces. */
 @Composable
-fun signalInk(): Color =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFFFF6668) else Color(0xFFA31016)
+fun signalInk(): Color = LocalTamoFlexTheme.current.accentInk
 
 @Composable
-fun SamplePhoto(
-    modifier: Modifier = Modifier,
-    colorFilter: ColorFilter? = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+fun flexCardShape(): RoundedCornerShape = RoundedCornerShape(LocalTamoFlexTheme.current.cardRadius)
+
+@Composable
+fun flexTileShape(): RoundedCornerShape = RoundedCornerShape(LocalTamoFlexTheme.current.tileRadius)
+
+@Composable
+fun MissingProgressPhotoFrame(
+    title: String = "Photo unavailable locally",
+    subtitle: String = "Capture or import a photo on this device.",
+    modifier: Modifier = Modifier
 ) {
-    Image(painterResource(Res.drawable.sample_gym),
-        contentDescription="Sample gym photograph by Victor Freitas on Unsplash",
-        modifier=modifier,contentScale=ContentScale.Crop,
-        colorFilter=colorFilter)
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    Column(
+        modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, outline, TileShape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Glyph("camera", Modifier.size(22.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            title,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        if (subtitle.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                subtitle,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center
+            )
+        }
+    }
 }
 
 @Composable
@@ -83,8 +110,22 @@ fun Kicker(text: String, modifier: Modifier = Modifier, red: Boolean = false) {
 }
 @Composable
 fun Heading(title: String, subtitle: String = "") {
+    val flexStyle = LocalTamoFlexTheme.current
+    val tamoType = LocalTamoType.current
+    val fontFamily = flexStyle.headingFont(tamoType)
+    val fontSize = when (fontFamily) {
+        tamoType.dots -> 22.sp
+        tamoType.mono -> 22.sp
+        else -> 26.sp
+    }
+    val lineHeight = if (fontFamily == tamoType.heading) 31.sp else 28.sp
+    val letterSpacing = when (fontFamily) {
+        tamoType.dots -> 0.2.sp
+        tamoType.mono -> (-0.4).sp
+        else -> (-0.8).sp
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, fontFamily=LocalTamoType.current.heading, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+        Text(title, fontFamily = fontFamily, fontSize = fontSize, lineHeight = lineHeight, fontWeight = FontWeight.Bold, letterSpacing = letterSpacing)
         if(subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -150,32 +191,46 @@ fun Secondary(text: String, modifier: Modifier = Modifier, enabled: Boolean = tr
     }
 }
 @Composable
-fun Panel(modifier: Modifier = Modifier, dark: Boolean = false, accent: Boolean = false, compact: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun Panel(modifier: Modifier = Modifier, dark: Boolean = false, accent: Boolean = false, compact: Boolean = false, tag: String = "", content: @Composable ColumnScope.() -> Unit) {
+    val flexStyle = LocalTamoFlexTheme.current
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val useDarkSurface = dark && isDarkTheme
-    val bg = if (useDarkSurface) Color(0xFF141417) else MaterialTheme.colorScheme.surfaceContainer
+    val bg = if (useDarkSurface) flexStyle.cardSurface else MaterialTheme.colorScheme.surfaceContainer
     val reduced = LocalReducedMotion.current
     val targetBorder = when {
-        accent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
-        useDarkSurface -> Color(0xFF2A2A32)
+        accent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.52f)
+        useDarkSurface -> flexStyle.borderVariant
         else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
     }
     val border by animateColorAsState(targetBorder, tween(TamoMotion.duration(TamoMotion.FastMs, reduced)), label = "panel_border")
     val contentColor = if (useDarkSurface) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface
+    val shape = flexCardShape()
     CompositionLocalProvider(LocalContentColor provides contentColor) {
         Column(
-            modifier.fillMaxWidth().clip(IndustrialShape).background(bg).border(1.dp, border, IndustrialShape)
+            modifier.fillMaxWidth().clip(shape).background(bg).border(flexStyle.borderWidth, border, shape)
                 .padding(if (compact) 14.dp else 16.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
-            content = content
-        )
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
+        ) {
+            if (tag.isNotBlank()) {
+                Text(
+                    "[ ${tag.uppercase()} ]",
+                    fontFamily = LocalTamoType.current.mono,
+                    fontSize = 9.5.sp,
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (accent) signalInk() else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            content()
+        }
     }
 }
 @Composable
 fun GroupedPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = flexCardShape()
     Column(
-        modifier.fillMaxWidth().clip(IndustrialShape).background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, IndustrialShape),
+        modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(LocalTamoFlexTheme.current.borderWidth, MaterialTheme.colorScheme.outlineVariant, shape),
         content = content
     )
 }
@@ -214,23 +269,26 @@ fun BentoTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val flexStyle = LocalTamoFlexTheme.current
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val useDarkAccent = accent && isDarkTheme
-    val bg = if(useDarkAccent) Color(0xFF141417) else MaterialTheme.colorScheme.surfaceContainerLow
-    val border = if(accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+    val bg = if(useDarkAccent) flexStyle.cardSurface else MaterialTheme.colorScheme.surfaceContainerLow
+    val border = if(accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.58f) else MaterialTheme.colorScheme.outlineVariant
     val fg = if(useDarkAccent) Color(0xFFF5F5F7) else MaterialTheme.colorScheme.onSurface
     val subFg = if(useDarkAccent) Color(0xFFA0A0A8) else MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = flexCardShape()
+    val iconShape = RoundedCornerShape((flexStyle.tileRadius - 2.dp).coerceAtLeast(6.dp))
     val interaction = remember { MutableInteractionSource() }
     Column(
-        modifier.heightIn(min = 112.dp).tamoPressScale(interaction).clip(IndustrialShape).background(bg).border(1.dp, border, IndustrialShape)
+        modifier.heightIn(min = 112.dp).tamoPressScale(interaction).clip(shape).background(bg).border(flexStyle.borderWidth, border, shape)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick).padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
-                    .background(if(useDarkAccent) Color(0xFF222228) else MaterialTheme.colorScheme.surfaceContainer)
-                    .border(1.dp, if(useDarkAccent) Color(0xFF34343C) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(11.dp)),
+                Modifier.size(36.dp).clip(iconShape)
+                    .background(if(useDarkAccent) flexStyle.cardHigh else MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.dp, if(useDarkAccent) flexStyle.borderVariant else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), iconShape),
                 contentAlignment = Alignment.Center
             ) {
                 Glyph(icon, Modifier.size(18.dp), fg)
@@ -288,7 +346,7 @@ fun DotRingGauge(
     progress: Float,
     modifier: Modifier = Modifier,
     dotCount: Int = 24,
-    activeColor: Color = Signal,
+    activeColor: Color = LocalTamoFlexTheme.current.accentFill,
     content: @Composable BoxScope.() -> Unit = {}
 ) {
     val clamped = progress.coerceIn(0f, 1f)
@@ -367,12 +425,12 @@ fun TimelineRow(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val railColor = MaterialTheme.colorScheme.outlineVariant
-    val nodeColor = if (highlight) Signal else MaterialTheme.colorScheme.onSurfaceVariant
+    val nodeColor = if (highlight) LocalTamoFlexTheme.current.accentFill else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier
             .fillMaxWidth()
             .tamoPressScale(interaction)
-            .clip(TileShape)
+            .clip(flexTileShape())
             .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .height(IntrinsicSize.Min),
@@ -448,14 +506,15 @@ private fun RowValue(value:String) {
 @Composable
 fun NothingSwitch(checked: Boolean, modifier: Modifier = Modifier) {
     val reduced = LocalReducedMotion.current
+    val flexStyle = LocalTamoFlexTheme.current
     val dur = TamoMotion.duration(160, reduced)
     val trackColor by animateColorAsState(
-        targetValue = if (checked) Signal else MaterialTheme.colorScheme.surfaceContainerHigh,
+        targetValue = if (checked) flexStyle.accentFill else MaterialTheme.colorScheme.surfaceContainerHigh,
         animationSpec = tween(dur, easing = TamoMotion.Easing),
         label = "sw_track"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) Signal else MaterialTheme.colorScheme.outline,
+        targetValue = if (checked) flexStyle.accentFill else MaterialTheme.colorScheme.outline,
         animationSpec = tween(dur, easing = TamoMotion.Easing),
         label = "sw_border"
     )
@@ -478,14 +537,14 @@ fun NothingSwitch(checked: Boolean, modifier: Modifier = Modifier) {
                 .offset(x = thumbOffset)
                 .size(20.dp)
                 .clip(CircleShape)
-                .background(if (checked) Color.White else MaterialTheme.colorScheme.onSurface),
+                .background(if (checked) flexStyle.onAccentFill else MaterialTheme.colorScheme.onSurface),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 Modifier
                     .size(4.dp)
                     .clip(CircleShape)
-                    .background(if (checked) Signal else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(if (checked) flexStyle.accentFill else MaterialTheme.colorScheme.surfaceContainerHigh)
             )
         }
     }
@@ -629,7 +688,8 @@ fun Empty(title: String, detail: String, action: String = "", onAction: () -> Un
 }
 @Composable
 fun Avatar(look: CharacterAppearance, height: Dp = 180.dp, modifier: Modifier = Modifier, idle: Boolean = false,
-    motion: com.example.tamo.character.CharacterMotion? = null, interactive: Boolean = false) {
+    motion: com.example.tamo.character.CharacterMotion? = null, interactive: Boolean = false,
+    lookX: Float = 0f, lookY: Float = 1f) {
     val density = LocalDensity.current
     val targetHeightPx = with(density) { height.toPx() }
     val scale = (targetHeightPx / CharacterPixelHeight).toInt().coerceAtLeast(1)
@@ -637,7 +697,8 @@ fun Avatar(look: CharacterAppearance, height: Dp = 180.dp, modifier: Modifier = 
     val fitScale = if (renderedHeightPx > targetHeightPx && targetHeightPx > 0f) targetHeightPx / renderedHeightPx else 1f
     Box(modifier.fillMaxWidth().height(height).clipToBounds(), contentAlignment = Alignment.Center) {
         if(idle || motion != null || interactive) com.example.tamo.character.CharacterScene(look, Modifier.fillMaxSize(),
-            motion = motion ?: if(com.example.tamo.character.LocalCharacterCelebrating.current)com.example.tamo.character.CharacterMotion.Celebrate else com.example.tamo.character.CharacterMotion.Idle, interactive = interactive)
+            motion = motion ?: if(com.example.tamo.character.LocalCharacterCelebrating.current)com.example.tamo.character.CharacterMotion.Celebrate else com.example.tamo.character.CharacterMotion.Idle, interactive = interactive,
+            lookX = lookX, lookY = lookY)
         else CharacterPreview(look, Modifier.graphicsLayer { scaleX = fitScale; scaleY = fitScale }, pixelsPerUnit = scale)
     }
 }
@@ -662,11 +723,12 @@ private val TamarawPixels = listOf(
 @Composable
 fun Tamaraw(modifier: Modifier = Modifier, quiet: Boolean = false) {
     val ink = if(quiet) MaterialTheme.colorScheme.onSurfaceVariant else LocalContentColor.current
+    val accentDot = LocalTamoFlexTheme.current.accentFill
     Canvas(modifier.semantics { contentDescription = "TAMO tamaraw mascot" }) {
         val u=min(size.width/18,size.height/15)
         val left=(size.width-18*u)/2
         TamarawPixels.forEachIndexed { y,row -> row.forEachIndexed { x,c -> if(c=='#') drawRect(ink,Offset(left+x*u,y*u),Size(u+.15f,u+.15f)) } }
-        if(!quiet) drawRect(Signal,Offset(left+8*u,14*u),Size(2*u,u))
+        if(!quiet) drawRect(accentDot,Offset(left+8*u,14*u),Size(2*u,u))
     }
 }
 
@@ -794,77 +856,6 @@ fun IconAction(name: String, label: String, onClick: () -> Unit) {
     IconButton(onClick, modifier = Modifier.semantics { contentDescription = label }) { Glyph(name, Modifier.size(23.dp)) }
 }
 
-@Composable
-fun RouteMap(modifier: Modifier = Modifier, expanded: Boolean = false) {
-    val grid=MaterialTheme.colorScheme.outlineVariant
-    val bg=MaterialTheme.colorScheme.surfaceContainer
-    Canvas(modifier.fillMaxWidth().height(if(expanded) 360.dp else 200.dp).clip(IndustrialShape).background(bg).border(1.dp, grid, IndustrialShape).semantics { contentDescription = "Illustrative offline route map, demonstration only" }) {
-        val w=size.width;val h=size.height
-        val step = 18.dp.toPx()
-        var gx = step
-        while(gx < w) {
-            var gy = step
-            while(gy < h) {
-                drawCircle(grid.copy(alpha = 0.65f), 1.3.dp.toPx(), Offset(gx, gy))
-                gy += step
-            }
-            gx += step
-        }
-        val p=Path().apply {moveTo(w*.18f,h*.74f);lineTo(w*.36f,h*.69f);lineTo(w*.32f,h*.33f);lineTo(w*.73f,h*.24f);lineTo(w*.8f,h*.65f);lineTo(w*.64f,h*.7f);lineTo(w*.68f,h*.39f);lineTo(w*.22f,h*.45f)}
-        drawPath(p,Signal,style=Stroke(4.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round))
-        drawCircle(Signal.copy(alpha = 0.25f), 13.dp.toPx(), Offset(w*.18f, h*.74f))
-        drawCircle(Color.White, 6.dp.toPx(), Offset(w*.18f, h*.74f))
-        drawCircle(Signal, 3.5.dp.toPx(), Offset(w*.18f, h*.74f))
-        drawCircle(Signal, 5.dp.toPx(), Offset(w*.22f, h*.45f))
-    }
-}
-@Composable
-fun MiniChart(values: List<Float> = listOf(.25f,.43f,.34f,.65f,.55f,.82f,.94f), bars: Boolean = false, modifier: Modifier = Modifier) {
-    val grid=MaterialTheme.colorScheme.outlineVariant
-    val dotGrid=LocalContentColor.current.copy(alpha = 0.16f)
-    val reduced = LocalReducedMotion.current
-    var revealed by remember(values, bars) { mutableStateOf(reduced) }
-    LaunchedEffect(values, bars) { revealed = true }
-    val sweep by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0f,
-        animationSpec = tween(TamoMotion.duration(380, reduced), easing = TamoMotion.Easing),
-        label = "chart_sweep"
-    )
-    Canvas(modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = "Demonstration chart with ${values.size} values" }) {
-        for(i in 0..3) {
-            val y = size.height * i / 3
-            var dx = 0f
-            while(dx < size.width) {
-                drawCircle(dotGrid, 1.dp.toPx(), Offset(dx, y))
-                dx += 8.dp.toPx()
-            }
-        }
-        if (values.isEmpty()) return@Canvas
-        if(bars) values.forEachIndexed { i,v ->
-            val bw = size.width/values.size - 12f
-            val hBar = size.height * v * sweep
-            drawRoundRect(if(i==values.lastIndex) Signal else grid, Offset(i*size.width/values.size+6, size.height - hBar), Size(bw.coerceAtLeast(4f), hBar), CornerRadius(bw/2f))
-        }
-        else {
-            val p=Path(); val fill=Path()
-            values.forEachIndexed { i,v ->
-                val x = if (values.size == 1) size.width / 2f else i * size.width / (values.size - 1)
-                val y = size.height * (1 - v * sweep)
-                if(i==0) { p.moveTo(x,y); fill.moveTo(x, size.height); fill.lineTo(x, y) }
-                else { p.lineTo(x,y); fill.lineTo(x, y) }
-            }
-            val endX = if (values.size == 1) size.width / 2f else size.width
-            fill.lineTo(endX, size.height); fill.close()
-            drawPath(fill, Brush.verticalGradient(listOf(Signal.copy(alpha = 0.22f), Color.Transparent)))
-            drawPath(p,Signal,style=Stroke(2.5.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round))
-            values.forEachIndexed { i,v ->
-                val x = if (values.size == 1) size.width / 2f else i * size.width / (values.size - 1)
-                val y = size.height * (1 - v * sweep)
-                drawCircle(if(i==values.lastIndex) Signal else Color.White, if(i==values.lastIndex) 4.5.dp.toPx() else 2.5.dp.toPx(), Offset(x,y))
-            }
-        }
-    }
-}
 @Composable
 fun DotWord(text: String, modifier: Modifier = Modifier, reveal: Float = 1f) {
     val color=LocalContentColor.current

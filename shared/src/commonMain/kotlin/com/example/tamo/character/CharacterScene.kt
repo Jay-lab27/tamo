@@ -23,6 +23,8 @@ fun CharacterScene(
     motion: CharacterMotion = CharacterMotion.Idle,
     interactive: Boolean = false,
     animate: Boolean = true,
+    lookX: Float = 0f,
+    lookY: Float = 1f,
     onInteractiveEmote: ((CharacterMotion) -> Unit)? = null,
 ) {
     val visibility = rememberRenderVisibility()
@@ -64,7 +66,9 @@ fun CharacterScene(
         modifier.then(tapModifier).then(visibility.modifier).semantics(mergeDescendants = true) {
             contentDescription = "${appearance.type.label} animated 2D character, ${appearance.hair.label}, " +
                 "${appearance.top.labelFor(appearance.type)}, ${appearance.bottom.labelFor(appearance.type)}, ${effectiveMotion.name}"
-        })
+        },
+        lookX = lookX,
+        lookY = lookY)
 }
 
 // Kept for offline authoring/legacy code; the avatar UI does not call this renderer.

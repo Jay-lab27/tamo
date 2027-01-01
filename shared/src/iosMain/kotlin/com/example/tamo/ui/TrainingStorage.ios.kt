@@ -15,7 +15,9 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.stringWithContentsOfFile
+import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.writeToFile
 
 internal actual fun trainingTimestamp():String=NSDateFormatter().apply{locale=NSLocale("en_US_POSIX");dateFormat="dd MMM yyyy · HH:mm"}.stringFromDate(NSDate())
@@ -57,6 +59,6 @@ internal actual fun monotonicMillis():Long=(NSProcessInfo.processInfo.systemUpti
     }
 }}
 
-internal actual fun localDay(timestamp:Long):String=NSDateFormatter().apply{locale=NSLocale("en_US_POSIX");dateFormat="yyyy-MM-dd"}.stringFromDate(NSDate(timeIntervalSince1970=timestamp/1000.0))
-internal actual fun localTime(timestamp:Long):String=NSDateFormatter().apply{locale=NSLocale("en_US_POSIX");dateFormat="HH:mm"}.stringFromDate(NSDate(timeIntervalSince1970=timestamp/1000.0))
+internal actual fun localDay(timestamp:Long):String=NSDateFormatter().apply{locale=NSLocale("en_US_POSIX");dateFormat="yyyy-MM-dd"}.stringFromDate(NSDate.dateWithTimeIntervalSince1970(timestamp/1000.0))
+internal actual fun localTime(timestamp:Long):String=NSDateFormatter().apply{locale=NSLocale("en_US_POSIX");dateFormat="HH:mm"}.stringFromDate(NSDate.dateWithTimeIntervalSince1970(timestamp/1000.0))
 internal actual fun localTimestamp(day:String,time:String):Long?=NSDateFormatter().apply{locale=NSLocale("en_US_POSIX");dateFormat="yyyy-MM-dd HH:mm";lenient=false}.dateFromString("$day $time")?.let{(it.timeIntervalSince1970*1000).toLong()}

@@ -24,8 +24,10 @@ class Enemy(
     var orbitCd = 0f
     var auraCd = 0f
     var poolCd = 0f
+    var mistCd = 0f
     var burnTimer = 0f
     var burnDps = 0f
+    var burnSource: WeaponId = WeaponId.AncestralFlame
     var poisonTimer = 0f
     var poisonDps = 0f
     var shootCd = 2f
@@ -62,8 +64,10 @@ class Enemy(
         this.orbitCd = 0f
         this.auraCd = 0f
         this.poolCd = 0f
+        this.mistCd = 0f
         this.burnTimer = 0f
         this.burnDps = 0f
+        this.burnSource = WeaponId.AncestralFlame
         this.poisonTimer = 0f
         this.poisonDps = 0f
         this.shootCd = 1.6f + rng.nextFloat() * 1.8f
@@ -164,13 +168,16 @@ class DamagePopup(
 class Projectile(
     var x: Float = 0f, var y: Float = 0f, var vx: Float = 0f, var vy: Float = 0f,
     var damage: Float = 0f, var life: Float = 1f, var pierce: Int = 1, var kind: Int = 0,
-    var source: WeaponId? = null, var homing: Boolean = false
+    var source: WeaponId? = null, var homing: Boolean = false, var evolved: Boolean = false
 ) {
     val hit = HashSet<Enemy>()
-    fun reset(x: Float, y: Float, vx: Float, vy: Float, damage: Float, life: Float, pierce: Int, kind: Int, source: WeaponId?, homing: Boolean = false) {
+    fun reset(
+        x: Float, y: Float, vx: Float, vy: Float, damage: Float, life: Float,
+        pierce: Int, kind: Int, source: WeaponId?, homing: Boolean = false, evolved: Boolean = false
+    ) {
         this.x = x; this.y = y; this.vx = vx; this.vy = vy
         this.damage = damage; this.life = life; this.pierce = pierce; this.kind = kind
-        this.source = source; this.homing = homing
+        this.source = source; this.homing = homing; this.evolved = evolved
         this.hit.clear()
     }
 }
@@ -204,12 +211,12 @@ class Pickup(var x: Float = 0f, var y: Float = 0f, var kind: Int = 0, var value:
 class Fx(
     var kind: Int = 0, var x: Float = 0f, var y: Float = 0f,
     var x2: Float = 0f, var y2: Float = 0f, var maxLife: Float = 0.25f,
-    var size: Float = 16f, var colorHint: Long = 0L
+    var size: Float = 16f, var colorHint: Long = 0L, var evolved: Boolean = false
 ) {
     var life = maxLife
-    fun reset(kind: Int, x: Float, y: Float, x2: Float, y2: Float, maxLife: Float, size: Float, colorHint: Long = 0L) {
+    fun reset(kind: Int, x: Float, y: Float, x2: Float, y2: Float, maxLife: Float, size: Float, colorHint: Long = 0L, evolved: Boolean = false) {
         this.kind = kind; this.x = x; this.y = y; this.x2 = x2; this.y2 = y2
-        this.maxLife = maxLife; this.life = maxLife; this.size = size; this.colorHint = colorHint
+        this.maxLife = maxLife; this.life = maxLife; this.size = size; this.colorHint = colorHint; this.evolved = evolved
     }
 }
 
@@ -275,9 +282,33 @@ class FolkloreEngine(
         const val MINIBOSS_SARANGAY_LEVEL = 7
         const val MINIBOSS_BERBEROKA_LEVEL = 10
         const val MINIBOSS_TWIN_LEVEL = 13
+        const val FIXED_DT = 1f / 60f
+        const val MAX_SUBSTEPS = 4
+        private const val GRID_BUCKETS = 256
+        private const val CELL_SIZE = 44f
+
+        /**
+         * Progressive XP required to advance from [level] to `[level] + 1`:
+         * - Lv 1–5 (Opening): brisk early build setup without instant spam (12 -> 53 XP).
+         * - Lv 6–12 (Mid): steady quadratic climb (65 -> 151 XP).
+         * - Lv 13–24 (Late): steeper multi-hundred ramp (170 -> 683 XP).
+         * - Lv 25+ (Endless): steep apex escalation (763 -> 5,400+ XP) so high levels feel earned.
+         */
+        fun xpRequiredForLevel(level: Int): Int {
+            val safe = level.coerceAtLeast(1)
+            val k = safe - 1
+            val base = 12 + k * 9
+            val midQuad = (k * k) / 3
+            val lateRamp = if (safe > 12) (safe - 12) * (safe - 12) * 2 else 0
+            val apexRamp = if (safe > 24) (safe - 24) * (safe - 24) * 5 else 0
+            return base + midQuad + lateRamp + apexRamp
+        }
     }
 
     private val rng = Random(seed)
+    private val spawnRng = Random(seed xor 0x51A7BEEF.toInt())
+    private val lootRng = Random(seed xor 0x9E3779B9.toInt())
+    private val dayHash = config.dayKey.hashCode() and 0x7FFFFFFF
 
     // Object Pools to avoid GC pressure during 30+ minute runs
     private val enemyPool = ArrayDeque<Enemy>(64)
@@ -285,6 +316,13 @@ class FolkloreEngine(
     private val pickupPool = ArrayDeque<Pickup>(128)
     private val fxPool = ArrayDeque<Fx>(96)
     private val popupPool = ArrayDeque<DamagePopup>(32)
+
+    // Reusable spatial-hash & nearest-target scratch buffers (zero per-frame heap allocation)
+    private val cellHeads = IntArray(GRID_BUCKETS)
+    private var nextInCell = IntArray(256)
+    private val nearestScratch = ArrayList<Enemy>(48)
+    private val nearestDistScratch = ArrayList<Float>(48)
+    private val queuedChests = ArrayDeque<Pair<Int, Rarity>>()
 
     var state = RunState.Playing; private set
     var revision = 0L; private set
@@ -298,14 +336,30 @@ class FolkloreEngine(
     var assistEnabled = true
     var showDamageNumbers = true
     var floatingPopupsEnabled = true
+    var viewHalfW = 210f
+    var viewHalfH = 400f
+    var hudTopInset = 110f
 
-    var currentRealm: RealmTheme = config.realm; private set
+    val dailyMutatorIndex: Int = if (config.mode == GameMode.DailyChallenge) (dayHash ushr 4) % 4 else -1
+    val dailyMutatorTitle: String = when (dailyMutatorIndex) {
+        0 -> "BLOOD ECLIPSE (+20% XP, SWIFTER FOES)"
+        1 -> "MONSOON LIGHTNING (STORM STRIKES)"
+        2 -> "DIWATA WINDS (HEALING BREEZES)"
+        3 -> "SPIRIT TIDE (+DENSE WAVES, +25% LUCK)"
+        else -> ""
+    }
+
+    var currentRealm: RealmTheme = if (config.mode == GameMode.DailyChallenge) {
+        RealmTheme.entries[dayHash % RealmTheme.entries.size]
+    } else config.realm; private set
     var stageIndex: Int = 1; private set
     var activeEvent: WorldEventType? = if (config.mode == GameMode.BloodMoon) WorldEventType.BloodMoon else null; private set
     var eventTimer: Float = if (config.mode == GameMode.BloodMoon) Float.MAX_VALUE else 0f; private set
     private var nextEventClock: Float = 52f
     private var stormStrikeClock: Float = 1.6f
     private var breezeClock: Float = 2.5f
+    private var mistAmbushClock: Float = 1.5f
+    private var simAccumulator: Float = 0f
 
     val baseMaxHp = 100f + (hero.health - 5) * 12f + hero.appLevel * 2f + hero.bonusHp + hero.archetype.bonusHp
     var hp = baseMaxHp; private set
@@ -315,32 +369,37 @@ class FolkloreEngine(
     var dashTimer = 0f; private set
     var activeCooldown = 0f; private set
     private var dashEmberCd = 0f
+    private var footstepDustCd = 0f
     private var blessingRegenTimer = 0f
+    private var endlessSurgeStacks = 0
 
     private val baseSpeed = (88f + (hero.speed - 5) * 5f) * (1f + (hero.bonusSpeedPct + hero.archetype.bonusSpeedPct) / 100f)
     val moveSpeed: Float
         get() {
-            var sp = baseSpeed * (1f + 0.10f * passiveLevel(PassiveId.Bilis))
+            var sp = baseSpeed * (1f + 0.10f * passiveLevel(PassiveId.Bilis) + 0.02f * endlessSurgeStacks)
             if (dashTimer > 0f) sp *= 2.45f
-            if (inBatibatMiasma) sp *= 0.68f
+            else if (inBatibatMiasma) sp *= 0.68f
             return sp
         }
     private val baseMight = (1f + (hero.strength - 5) * 0.06f + hero.appLevel * 0.01f) * (1f + (hero.bonusMightPct + hero.archetype.bonusMightPct) / 100f)
-    val might get() = baseMight * (1f + 0.15f * passiveLevel(PassiveId.Lakas))
+    val might get() = baseMight * (1f + 0.15f * passiveLevel(PassiveId.Lakas) + 0.04f * endlessSurgeStacks)
     private val baseCd = 1f - min(0.32f, (hero.agility - 5) * 0.02f + hero.archetype.bonusCooldownPct / 100f)
     val cooldownMul get() = max(0.32f, baseCd - 0.08f * passiveLevel(PassiveId.Kamay))
     val areaMul get() = (1f + 0.20f * passiveLevel(PassiveId.Mata) + hero.archetype.bonusAreaPct / 100f) *
         (if (hasSynergy("syn_albularyo")) 1.25f else 1f)
+    val durationMul get() = 1f + 0.20f * passiveLevel(PassiveId.Mata)
     val extraCount get() = passiveLevel(PassiveId.Kambal)
     val luckFactor: Float
         get() {
             val eventBonus = if (activeEvent == WorldEventType.BloodMoon || config.mode == GameMode.BloodMoon) 0.35f else 0f
-            return 1f + (hero.bonusLuckPct + hero.archetype.bonusLuckPct) / 100f + 0.10f * passiveLevel(PassiveId.Aral) + config.mode.luckBonus + eventBonus
+            val dailyLuck = if (dailyMutatorIndex == 3) 0.25f else 0f
+            return 1f + (hero.bonusLuckPct + hero.archetype.bonusLuckPct) / 100f + 0.10f * passiveLevel(PassiveId.Aral) + config.mode.luckBonus + eventBonus + dailyLuck
         }
     val xpGainMul: Float
         get() {
             val bm = if (activeEvent == WorldEventType.BloodMoon || config.mode == GameMode.BloodMoon) 1.35f else 1f
-            return (1f + 0.12f * passiveLevel(PassiveId.Aral)) * bm
+            val dailyXp = if (dailyMutatorIndex == 0) 1.20f else 1f
+            return (1f + 0.12f * passiveLevel(PassiveId.Aral)) * bm * dailyXp
         }
     val critChance: Float
         get() = (0.06f + 0.08f * passiveLevel(PassiveId.Sigla) + (if (hasSynergy("syn_vanguard")) 0.15f else 0f)).coerceAtMost(0.75f)
@@ -352,7 +411,8 @@ class FolkloreEngine(
 
     var level = 1; private set
     var xp = 0; private set
-    val xpTarget get() = 6 + (level - 1) * 5
+    var totalXpEarned = 0; private set
+    val xpTarget get() = xpRequiredForLevel(level)
     var kills = 0; private set
     var elitesSlain = 0; private set
     var bossesSlainCount = 0; private set
@@ -388,11 +448,18 @@ class FolkloreEngine(
     var limitedWeaponBossKills = 0; private set
     var noHitStreakSec = 0f; private set
     var bestNoHitStreakSec = 0f; private set
-    var survivedBloodMoon = config.mode == GameMode.BloodMoon; private set
+    var survivedBloodMoon = false; private set
     var inBatibatMiasma = false; private set
+    var specialAnimPulse = 0f; private set
+    var specialAnimKind = 0; private set // 0 none, 1 solar/start, 2 dash trail, 3 celestial herald
     var huntContractProgress = 0; private set
     var huntElitesProgress = 0; private set
     var huntBossDone = false; private set
+    private var huntElitesSpawned = 0
+    private var initialWaveSpawned = false
+    private var lastLightningFlashAt = -10f
+    private var lastPropPlayerX = 0f
+    private var lastPropPlayerY = 0f
 
     // Boss Rush & Endless Rotation
     private var bossRushIndex = 0
@@ -461,12 +528,17 @@ class FolkloreEngine(
             GameMode.Endless -> "ENDLESS SURVIVAL · ${currentRealm.title.uppercase()}"
             GameMode.BossRush -> "BOSS RUSH · 5 MYTHICAL SOVEREIGNS"
             GameMode.MythicalHunt -> "CONTRACT · ${config.contract.title.uppercase()}"
-            GameMode.DailyChallenge -> "DAILY CHALLENGE · ${config.dayKey}"
+            GameMode.DailyChallenge -> "DAILY · ${dailyMutatorTitle}"
             GameMode.BloodMoon -> "BLOOD MOON · ECLIPSE RISES"
         }
         showBanner(openMsg)
         if (config.mode == GameMode.BossRush) {
             bossRushPauseTimer = 2.5f
+        }
+        if (config.specialAnim == SpecialAnimId.SolarEntrance || config.specialAnim == SpecialAnimId.CelestialHerald) {
+            specialAnimPulse = 0.7f
+            specialAnimKind = if (config.specialAnim == SpecialAnimId.CelestialHerald) 3 else 1
+            spawnFx(11, px, py, 0f, 0f, 0.45f, 75f, colorHint = 0xFFFFCF4AL, evolved = true)
         }
     }
 
@@ -479,6 +551,25 @@ class FolkloreEngine(
         return syn.weaponA in weapons && syn.weaponB in weapons
     }
     fun activeSynergies(): List<SynergyDef> = WeaponSynergies.filter { it.weaponA in weapons && it.weaponB in weapons }
+
+    fun orbitAmuletCount(): Int {
+        val lvl = weaponLevel(WeaponId.Anting)
+        return if (lvl == 0) 0 else amuletCount(lvl)
+    }
+
+    fun fillOrbitAmulets(outX: FloatArray, outY: FloatArray): Int {
+        val lvl = weaponLevel(WeaponId.Anting)
+        if (lvl == 0) return 0
+        val n = amuletCount(lvl).coerceAtMost(min(outX.size, outY.size))
+        val r = orbitRadius()
+        val step = 2f * PI.toFloat() / amuletCount(lvl)
+        for (i in 0 until n) {
+            val a = orbitAngle + i * step
+            outX[i] = px + cos(a) * r
+            outY[i] = py + sin(a) * r
+        }
+        return n
+    }
 
     fun orbitAmulets(): List<Pair<Float, Float>> {
         val lvl = weaponLevel(WeaponId.Anting)
@@ -557,6 +648,7 @@ class FolkloreEngine(
                 for (e in enemies) if (!e.dead && dist2(e.x - px, e.y - py) < r * r) {
                     damage(e, dmg, 95f, null, forceCrit = true)
                 }
+                for (pr in props) if (!pr.dead && dist2(pr.x - px, pr.y - py) < r * r) breakProp(pr)
                 showBanner("BAKUNAWA'S WRATH!")
             }
             ActiveSkillId.DiwataBlessing -> {
@@ -572,7 +664,7 @@ class FolkloreEngine(
                 val dmg = (24f + level * 3.5f) * might
                 repeat(count) { i ->
                     val a = i * (2f * PI.toFloat() / count)
-                    spawnProj(px, py, cos(a) * 190f, sin(a) * 190f, dmg, 2.6f, 2, 4, WeaponId.AnitoSpirit, homing = true)
+                    spawnProj(px, py, cos(a) * 190f, sin(a) * 190f, dmg, 2.6f * durationMul, 2, 4, WeaponId.AnitoSpirit, homing = true)
                 }
                 spawnFx(11, px, py, 0f, 0f, 0.35f, 70f, 0xFF4AF2D8)
                 showBanner("ANITO SURGE SUMMONED!")
@@ -582,13 +674,20 @@ class FolkloreEngine(
                 iFrames = max(iFrames, 0.65f)
                 dashEmberCd = 0f
                 spawnFx(11, px, py, faceX, faceY, 0.35f, 45f, 0xFFFF8833)
+                if (config.specialAnim == SpecialAnimId.ShadowStep || config.specialAnim == SpecialAnimId.CelestialHerald) {
+                    specialAnimPulse = 0.60f
+                    specialAnimKind = if (config.specialAnim == SpecialAnimId.CelestialHerald) 3 else 2
+                }
             }
         }
         return true
     }
 
     fun update(dtRaw: Float) {
-        if (state != RunState.Playing) return
+        if (state != RunState.Playing) {
+            simAccumulator = 0f
+            return
+        }
         val realDt = dtRaw.coerceIn(0f, 0.05f)
         if (realDt <= 0f) return
 
@@ -596,13 +695,29 @@ class FolkloreEngine(
         screenFlash = max(0f, screenFlash - 4.5f * realDt)
         hurtFlash = max(0f, hurtFlash - realDt)
         bannerTimer = max(0f, bannerTimer - realDt)
+        specialAnimPulse = max(0f, specialAnimPulse - realDt)
 
+        var simDt = realDt
         if (hitStopTimer > 0f) {
-            hitStopTimer = max(0f, hitStopTimer - realDt)
-            return
+            if (hitStopTimer >= simDt) {
+                hitStopTimer -= simDt
+                return
+            }
+            simDt -= hitStopTimer
+            hitStopTimer = 0f
         }
 
-        val dt = realDt
+        simAccumulator = min(simAccumulator + simDt, FIXED_DT * MAX_SUBSTEPS)
+        var steps = 0
+        while (simAccumulator >= FIXED_DT && steps < MAX_SUBSTEPS && state == RunState.Playing) {
+            simAccumulator -= FIXED_DT
+            stepSimulation(FIXED_DT)
+            steps++
+        }
+        if (state != RunState.Playing) simAccumulator = 0f
+    }
+
+    private fun stepSimulation(dt: Float) {
         time += dt
         noHitStreakSec += dt
         if (noHitStreakSec > bestNoHitStreakSec) bestNoHitStreakSec = noHitStreakSec
@@ -617,7 +732,7 @@ class FolkloreEngine(
             dashEmberCd -= dt
             if (dashEmberCd <= 0f) {
                 dashEmberCd = 0.09f
-                pools += WaterPool(px, py, 28f * areaMul, 12f * might, 2.2f, 2.2f, evolved = true, kind = 1)
+                pools += WaterPool(px, py, 28f * areaMul, 12f * might, 2.2f * durationMul, 2.2f * durationMul, evolved = true, kind = 1)
             }
         }
         if (blessingRegenTimer > 0f) {
@@ -663,7 +778,7 @@ class FolkloreEngine(
             val pop = popups[i]
             pop.x += pop.vx * dt
             pop.y += pop.vy * dt
-            pop.vy *= (1f - 3.2f * dt).coerceAtLeast(0.5f)
+            pop.vy *= exp(-3.2f * dt)
             pop.life -= dt
             if (pop.life <= 0f) {
                 popups.removeAt(i)
@@ -697,6 +812,7 @@ class FolkloreEngine(
     }
 
     private fun movePlayer(dt: Float) {
+        if (footstepDustCd > 0f) footstepDustCd -= dt
         val len = hypot(moveInX, moveInY)
         if (len > 0.05f) {
             val nx = moveInX / len
@@ -706,6 +822,11 @@ class FolkloreEngine(
             py += ny * moveSpeed * m * dt
             faceX = nx
             faceY = ny
+            if (len > 0.12f && footstepDustCd <= 0f) {
+                footstepDustCd = if (dashTimer > 0f) 0.07f else if (len >= 0.55f) 0.13f else 0.22f
+                val size = if (len >= 0.55f || dashTimer > 0f) 6.2f else 4.2f
+                spawnFx(12, px - nx * 4.5f, py + 7.2f, -nx, -ny, 0.25f, size)
+            }
         } else if (dashTimer > 0f) {
             px += faceX * moveSpeed * dt
             py += faceY * moveSpeed * dt
@@ -759,6 +880,9 @@ class FolkloreEngine(
         }
 
         // Environmental events
+        if (config.mode == GameMode.BloodMoon && time >= 300f) {
+            survivedBloodMoon = true
+        }
         if (config.mode != GameMode.BloodMoon && config.mode != GameMode.BossRush) {
             if (activeEvent != null) {
                 eventTimer -= dt
@@ -770,42 +894,58 @@ class FolkloreEngine(
             } else {
                 nextEventClock -= dt
                 if (nextEventClock <= 0f && !bossAlive) {
-                    nextEventClock = 62f + rng.nextFloat() * 20f
-                    val ev = WorldEventType.entries[rng.nextInt(WorldEventType.entries.size)]
+                    nextEventClock = 62f + spawnRng.nextFloat() * 20f
+                    val ev = WorldEventType.entries[spawnRng.nextInt(WorldEventType.entries.size)]
                     activeEvent = ev
                     eventTimer = ev.durationSec
+                    mistAmbushClock = 1.2f
                     showBanner(ev.banner)
                     cue(SoundCue.Warning)
                     if (ev == WorldEventType.SpiritTide) {
                         val ringCount = min(24, 10 + stageIndex * 3)
                         val hpMul = difficultyHpMul()
                         val mob = if (time > 180f) EnemyType.Manananggal else EnemyType.Tiyanak
+                        val rx = max(230f, viewHalfW + 24f)
+                        val ry = max(310f, viewHalfH + 24f)
                         for (i in 0 until ringCount) {
                             val a = i * (2f * PI.toFloat() / ringCount)
-                            spawnEnemy(mob, px + cos(a) * SPAWN_RADIUS, py + sin(a) * SPAWN_RADIUS, hpMul, false)
+                            spawnEnemy(mob, px + cos(a) * rx, py + sin(a) * ry, hpMul, false)
                         }
                     }
                 }
             }
         }
 
-        // Active event world effects
+        // Active event world effects (and DailyChallenge mutators)
         when (activeEvent) {
             WorldEventType.MonsoonStorm -> {
                 stormStrikeClock -= dt
                 if (stormStrikeClock <= 0f) {
                     stormStrikeClock = 2.0f
-                    val a = rng.nextFloat() * 6.283f
-                    val d = 40f + rng.nextFloat() * 110f
+                    val a = spawnRng.nextFloat() * 6.283f
+                    val d = 40f + spawnRng.nextFloat() * 110f
                     bossStrikes += BossStrike(px + cos(a) * d, py + sin(a) * d, 38f, 16f, 1.05f, 1.05f, hurtsEnemies = true)
+                }
+            }
+            WorldEventType.BaleteMist -> {
+                mistAmbushClock -= dt
+                if (mistAmbushClock <= 0f && enemies.size < MAX_ENEMIES) {
+                    mistAmbushClock = 4.5f
+                    val hpMul = difficultyHpMul()
+                    val ambusher = if (time >= 160f) EnemyType.Aswang else EnemyType.Tiyanak
+                    val count = if (time >= 160f) 2 else 3
+                    repeat(count) {
+                        val (sx, sy) = randomSpawnPos(pad = 16f)
+                        spawnEnemy(ambusher, sx, sy, hpMul, false)
+                    }
                 }
             }
             WorldEventType.VolcanicAsh -> {
                 stormStrikeClock -= dt
                 if (stormStrikeClock <= 0f) {
                     stormStrikeClock = 2.3f
-                    val a = rng.nextFloat() * 6.283f
-                    val d = 35f + rng.nextFloat() * 105f
+                    val a = spawnRng.nextFloat() * 6.283f
+                    val d = 35f + spawnRng.nextFloat() * 105f
                     groundHazards += GroundHazard(3, px + cos(a) * d, py + sin(a) * d, 32f, 8f, 0.9f, 4.0f, 4.0f)
                 }
             }
@@ -814,11 +954,50 @@ class FolkloreEngine(
                 if (breezeClock <= 0f) {
                     breezeClock = 2.8f
                     hp = min(maxHp, hp + 3f)
-                    val a = rng.nextFloat() * 6.283f
+                    val a = spawnRng.nextFloat() * 6.283f
                     spawnPickup(px + cos(a) * 90f, py + sin(a) * 90f, 0, 3)
                 }
             }
-            else -> {}
+            else -> {
+                if (config.mode == GameMode.DailyChallenge) {
+                    if (dailyMutatorIndex == 1) {
+                        stormStrikeClock -= dt
+                        if (stormStrikeClock <= 0f) {
+                            stormStrikeClock = 3.2f
+                            val a = spawnRng.nextFloat() * 6.283f
+                            val d = 45f + spawnRng.nextFloat() * 105f
+                            bossStrikes += BossStrike(px + cos(a) * d, py + sin(a) * d, 38f, 16f, 1.05f, 1.05f, hurtsEnemies = true)
+                        }
+                    } else if (dailyMutatorIndex == 2) {
+                        breezeClock -= dt
+                        if (breezeClock <= 0f) {
+                            breezeClock = 4.2f
+                            hp = min(maxHp, hp + 3f)
+                            val a = spawnRng.nextFloat() * 6.283f
+                            spawnPickup(px + cos(a) * 85f, py + sin(a) * 85f, 0, 2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun randomSpawnPos(isBoss: Boolean = false, pad: Float = 26f): Pair<Float, Float> {
+        val hw = max(220f, viewHalfW + pad)
+        val hh = max(310f, viewHalfH + pad)
+        if (isBoss) {
+            val side = spawnRng.nextInt(3)
+            return when (side) {
+                0 -> (px - hw) to (py + (spawnRng.nextFloat() - 0.15f) * (hh * 0.65f))
+                1 -> (px + hw) to (py + (spawnRng.nextFloat() - 0.15f) * (hh * 0.65f))
+                else -> (px + (spawnRng.nextFloat() * 2f - 1f) * (hw * 0.7f)) to (py + hh)
+            }
+        }
+        return when (spawnRng.nextInt(4)) {
+            0 -> (px - hw) to (py + (spawnRng.nextFloat() * 2f - 1f) * hh)
+            1 -> (px + hw) to (py + (spawnRng.nextFloat() * 2f - 1f) * hh)
+            2 -> (px + (spawnRng.nextFloat() * 2f - 1f) * hw) to (py - hh - hudTopInset * 0.35f)
+            else -> (px + (spawnRng.nextFloat() * 2f - 1f) * hw) to (py + hh)
         }
     }
 
@@ -832,12 +1011,15 @@ class FolkloreEngine(
 
     private fun spawnProps(dt: Float) {
         propClock -= dt
-        if (propClock <= 0f) {
-            propClock = 8.5f
+        val movedDist = hypot(px - lastPropPlayerX, py - lastPropPlayerY)
+        if (propClock <= 0f || (movedDist > 220f && propClock <= 4.5f)) {
+            propClock = 7.0f
+            lastPropPlayerX = px
+            lastPropPlayerY = py
             props.removeAll { it.dead || dist2(it.x - px, it.y - py) > 700f * 700f }
-            if (props.size < 14) {
-                val a = rng.nextFloat() * 6.283f
-                val dist = 170f + rng.nextFloat() * 140f
+            if (props.size < 16) {
+                val a = spawnRng.nextFloat() * 6.283f
+                val dist = 170f + spawnRng.nextFloat() * 140f
                 props += WorldProp(px + cos(a) * dist, py + sin(a) * dist)
             }
         }
@@ -848,45 +1030,58 @@ class FolkloreEngine(
 
         // Boss Rush mode orchestration
         if (config.mode == GameMode.BossRush) {
+            if (!initialWaveSpawned && time >= 0.3f) {
+                initialWaveSpawned = true
+                spawnPickup(px + 34f, py + 12f, 0, 6)
+                spawnPickup(px - 34f, py - 12f, 0, 6)
+            }
             if (!bossAlive && bossRushIndex < EnemyType.majorBosses.size) {
                 bossRushPauseTimer -= dt
                 if (bossRushPauseTimer <= 0f) {
+                    val bScale = hpMul * (0.65f + bossRushIndex * 0.20f)
                     val bType = EnemyType.majorBosses[bossRushIndex++]
-                    spawnMajorBoss(bType, hpMul * (0.95f + bossRushIndex * 0.12f))
+                    spawnMajorBoss(bType, bScale)
                 }
             }
-            // Light support adds during Boss Rush
-            val cap = 10
-            spawnAcc += 0.35f * dt
+            // Brisker support adds dropping 3 XP gems for Boss Rush progression
+            val cap = 14
+            spawnAcc += 0.85f * dt
             while (spawnAcc >= 1f) {
                 spawnAcc -= 1f
                 if (enemies.size < cap) {
-                    val a = rng.nextFloat() * 6.283f
-                    spawnEnemy(EnemyType.Duwende, px + cos(a) * SPAWN_RADIUS, py + sin(a) * SPAWN_RADIUS, hpMul * 0.8f, false)
+                    val (sx, sy) = randomSpawnPos()
+                    spawnEnemy(EnemyType.Duwende, sx, sy, hpMul * 0.75f, false)
                 }
             }
             return
         }
 
+        if (!initialWaveSpawned && time >= 0.4f) {
+            initialWaveSpawned = true
+            repeat(3) { i ->
+                val a = i * 2.094f + 0.4f
+                spawnEnemy(EnemyType.Tiyanak, px + cos(a) * 185f, py + sin(a) * 185f, hpMul, false)
+            }
+        }
+
         // Standard / Endless / Mythical Hunt / Daily / Blood Moon spawning
-        val rate = (0.52f + time / 28f) * config.mode.spawnMul *
-            (if (activeEvent == WorldEventType.BloodMoon) 1.25f else 1f)
+        val bmEventMul = if (activeEvent == WorldEventType.BloodMoon && config.mode != GameMode.BloodMoon) 1.25f else 1f
+        val dailyWaveMul = if (dailyMutatorIndex == 3) 1.20f else 1f
+        val rate = (0.54f + time / 26f) * config.mode.spawnMul * bmEventMul * dailyWaveMul
         spawnAcc += rate * dt
-        val cap = min(MAX_ENEMIES, 16 + (time / 2.6f).toInt())
+        val cap = min(MAX_ENEMIES, 18 + (time / 2.4f).toInt())
         while (spawnAcc >= 1f) {
             spawnAcc -= 1f
             if (enemies.size < cap) {
                 val chosen = pickType()
+                val (sx, sy) = randomSpawnPos()
                 if (chosen == EnemyType.Duwende) {
-                    // Duwende attack in packs of 3
-                    val baseA = rng.nextFloat() * 6.283f
+                    // Duwende attack in packs of 3 with slight scatter
                     for (k in -1..1) {
-                        val a = baseA + k * 0.18f
-                        spawnEnemy(EnemyType.Duwende, px + cos(a) * SPAWN_RADIUS, py + sin(a) * SPAWN_RADIUS, hpMul, false)
+                        spawnEnemy(EnemyType.Duwende, sx + k * 16f, sy + abs(k) * 12f, hpMul, false)
                     }
                 } else {
-                    val a = rng.nextFloat() * 6.28318f
-                    spawnEnemy(chosen, px + cos(a) * SPAWN_RADIUS, py + sin(a) * SPAWN_RADIUS, hpMul, false)
+                    spawnEnemy(chosen, sx, sy, hpMul, false)
                 }
             }
         }
@@ -897,63 +1092,82 @@ class FolkloreEngine(
             swarmClock = 38f
             val swarmPool = listOf(EnemyType.Tiyanak, EnemyType.Duwende, EnemyType.Manananggal, EnemyType.Balbal)
                 .filter { time >= it.unlockSec }
-            val t = swarmPool[rng.nextInt(swarmPool.size)]
+            val t = swarmPool[spawnRng.nextInt(swarmPool.size)]
             val n = min(28, 8 + (time / 16f).toInt())
+            val rx = max(230f, viewHalfW + 24f)
+            val ry = max(310f, viewHalfH + 24f)
             for (i in 0 until n) {
                 if (enemies.size >= MAX_ENEMIES + 24) break
                 val a = i * (2f * PI.toFloat() / n)
-                spawnEnemy(t, px + cos(a) * SPAWN_RADIUS, py + sin(a) * SPAWN_RADIUS, hpMul, false)
+                spawnEnemy(t, px + cos(a) * rx, py + sin(a) * ry, hpMul, false)
             }
         }
 
-        // Elite Mini-Bosses (preserves level-gating compatibility & adds new Elites)
+        // Elite Mini-Bosses
         val hasLivingMiniBoss = enemies.any { it.elite && !it.dead && !it.type.boss }
-        val eliteTrigger = when (eliteStage) {
-            0 -> level >= MINIBOSS_SIGBIN_LEVEL && time >= 45f
-            1 -> level >= MINIBOSS_SARANGAY_LEVEL && time >= max(100f, nextEliteSec)
-            2 -> level >= MINIBOSS_BERBEROKA_LEVEL && time >= max(165f, nextEliteSec)
-            3 -> level >= MINIBOSS_TWIN_LEVEL && time >= max(225f, nextEliteSec)
-            else -> time >= nextEliteSec
-        }
-        if (eliteTrigger && !hasLivingMiniBoss && !bossAlive && abs(time - nextEndlessBossSec) > 15f) {
-            val a = rng.nextFloat() * 6.283f
-            when (eliteStage) {
-                0 -> {
-                    spawnEnemy(EnemyType.Sigbin, px + cos(a) * SPAWN_RADIUS, py + sin(a) * SPAWN_RADIUS, hpMul, elite = true)
-                    showBanner("LV $level · ALPHA SIGBIN APPEARS!")
-                    nextEliteSec = time + 45f; eliteStage = 1
-                }
-                1 -> {
-                    spawnEnemy(EnemyType.Sarangay, px + cos(a) * SPAWN_RADIUS, py + sin(a) * SPAWN_RADIUS, hpMul, elite = true)
-                    showBanner("LV $level · SARANGAY TITAN APPEARS!")
-                    nextEliteSec = time + 50f; eliteStage = 2
-                }
-                2 -> {
-                    spawnEnemy(EnemyType.Berberoka, px + cos(a) * SPAWN_RADIUS, py + sin(a) * SPAWN_RADIUS, hpMul, elite = true)
-                    showBanner("LV $level · BERBEROKA GIANT APPEARS!")
-                    nextEliteSec = time + 55f; eliteStage = 3
-                }
-                3 -> {
-                    spawnEnemy(EnemyType.Sarangay, px + cos(a) * SPAWN_RADIUS, py + sin(a) * SPAWN_RADIUS, hpMul, elite = true)
-                    spawnEnemy(EnemyType.Sigbin, px - cos(a) * SPAWN_RADIUS, py - sin(a) * SPAWN_RADIUS, hpMul, elite = true)
-                    showBanner("LV $level · TWIN GUARDIANS!")
-                    nextEliteSec = time + 60f; eliteStage = 4
-                }
-                else -> {
-                    // Showcase Elite Variants: Corrupted Tikbalang, Ancient Kapre, Blood Moon Manananggal, Cursed Aswang, Shadow Nuno
-                    val showcase = EnemyType.showcaseElites
-                    val et = showcase[(eliteStage - 4) % showcase.size]
-                    spawnEnemy(et, px + cos(a) * SPAWN_RADIUS, py + sin(a) * SPAWN_RADIUS, hpMul, elite = true)
-                    showBanner("ELITE · ${et.eliteTitle.uppercase()}!")
-                    nextEliteSec = time + max(32f, 55f - stageIndex * 2f)
-                    eliteStage++
+        if (config.mode == GameMode.MythicalHunt) {
+            val neededElites = config.contract.targetElites
+            if (huntElitesSpawned < neededElites && !hasLivingMiniBoss && !bossAlive) {
+                val killThreshold = ((huntElitesSpawned + 1) * config.contract.targetKills) / (neededElites + 1)
+                val timeFallback = 20f + huntElitesSpawned * 35f
+                if (huntContractProgress >= killThreshold || time >= timeFallback) {
+                    val (sx, sy) = randomSpawnPos()
+                    val et = if (huntElitesSpawned == neededElites - 1) config.contract.targetEnemy
+                    else EnemyType.showcaseElites[huntElitesSpawned % EnemyType.showcaseElites.size]
+                    spawnEnemy(et, sx, sy, hpMul, elite = true)
+                    huntElitesSpawned++
+                    showBanner("CONTRACT ELITE · ${et.eliteTitle.ifBlank { et.title }.uppercase()}!")
+                    cue(SoundCue.BossRoar)
+                    addTrauma(0.45f)
                 }
             }
-            cue(SoundCue.BossRoar)
-            addTrauma(0.45f)
+        } else {
+            val eliteTrigger = when (eliteStage) {
+                0 -> level >= MINIBOSS_SIGBIN_LEVEL && time >= 45f
+                1 -> level >= MINIBOSS_SARANGAY_LEVEL && time >= max(100f, nextEliteSec)
+                2 -> level >= MINIBOSS_BERBEROKA_LEVEL && time >= max(165f, nextEliteSec)
+                3 -> level >= MINIBOSS_TWIN_LEVEL && time >= max(225f, nextEliteSec)
+                else -> time >= nextEliteSec
+            }
+            if (eliteTrigger && !hasLivingMiniBoss && !bossAlive && abs(time - nextEndlessBossSec) > 15f) {
+                val (sx, sy) = randomSpawnPos()
+                when (eliteStage) {
+                    0 -> {
+                        spawnEnemy(EnemyType.Sigbin, sx, sy, hpMul, elite = true)
+                        showBanner("LV $level · ALPHA SIGBIN APPEARS!")
+                        nextEliteSec = time + 45f; eliteStage = 1
+                    }
+                    1 -> {
+                        spawnEnemy(EnemyType.Sarangay, sx, sy, hpMul, elite = true)
+                        showBanner("LV $level · SARANGAY TITAN APPEARS!")
+                        nextEliteSec = time + 50f; eliteStage = 2
+                    }
+                    2 -> {
+                        spawnEnemy(EnemyType.Berberoka, sx, sy, hpMul, elite = true)
+                        showBanner("LV $level · BERBEROKA GIANT APPEARS!")
+                        nextEliteSec = time + 55f; eliteStage = 3
+                    }
+                    3 -> {
+                        spawnEnemy(EnemyType.Sarangay, sx, sy, hpMul, elite = true)
+                        spawnEnemy(EnemyType.Sigbin, px - (sx - px), py - (sy - py), hpMul, elite = true)
+                        showBanner("LV $level · TWIN GUARDIANS!")
+                        nextEliteSec = time + 60f; eliteStage = 4
+                    }
+                    else -> {
+                        val showcase = EnemyType.showcaseElites
+                        val et = showcase[(eliteStage - 4) % showcase.size]
+                        spawnEnemy(et, sx, sy, hpMul, elite = true)
+                        showBanner("ELITE · ${et.eliteTitle.uppercase()}!")
+                        nextEliteSec = time + max(32f, 55f - stageIndex * 2f)
+                        eliteStage++
+                    }
+                }
+                cue(SoundCue.BossRoar)
+                addTrauma(0.45f)
+            }
         }
 
-        // Major Bosses: in Endless/BloodMoon every 300s (5m) endlessly; in Daily/Hunt at 210s/180s
+        // Major Bosses: in Endless/BloodMoon every 300s (5m) endlessly; in Daily at 210s; in Hunt once contract targets are slain
         val bossDue = when (config.mode) {
             GameMode.DailyChallenge -> !bossSpawned && time >= 210f
             GameMode.MythicalHunt -> !bossSpawned && huntContractProgress >= config.contract.targetKills && huntElitesProgress >= config.contract.targetElites
@@ -961,13 +1175,9 @@ class FolkloreEngine(
         }
         if (bossDue) {
             val bossType = when (config.mode) {
-                GameMode.DailyChallenge -> EnemyType.majorBosses[(config.dayKey.hashCode().absoluteValue) % EnemyType.majorBosses.size]
+                GameMode.DailyChallenge -> EnemyType.majorBosses[dayHash % EnemyType.majorBosses.size]
                 GameMode.MythicalHunt -> config.contract.bossTarget
-                else -> {
-                    // First boss at 05:00 defaults to Bakunawa (for Dawn Bringer & test compatibility) unless Realm default differs?
-                    // Keeping Bakunawa at 05:00 first, then cycling all 5 Major Bosses every 5 minutes!
-                    EnemyType.majorBosses[endlessBossIndex % EnemyType.majorBosses.size]
-                }
+                else -> EnemyType.majorBosses[endlessBossIndex % EnemyType.majorBosses.size]
             }
             val scaleMul = 1f + (time / 60f) * 0.16f + (endlessBossIndex * 0.35f)
             spawnMajorBoss(bossType, scaleMul)
@@ -986,20 +1196,20 @@ class FolkloreEngine(
         addTrauma(0.85f)
         hitStop(0.06f)
         cue(SoundCue.BossRoar)
-        val a = rng.nextFloat() * 6.283f
-        val b = spawnEnemy(type, px + cos(a) * (SPAWN_RADIUS + 50f), py + sin(a) * (SPAWN_RADIUS + 50f), hpMul, elite = false)
+        val (bx, by) = randomSpawnPos(isBoss = true, pad = 28f)
+        val b = spawnEnemy(type, bx, by, hpMul, elite = false)
         bossMax = b.maxHp
         bossHp = b.hp
         showBanner("BOSS APPROACHING · ${type.title.uppercase()}!")
     }
 
     private fun pickType(): EnemyType {
-        if (config.mode == GameMode.MythicalHunt && rng.nextFloat() < 0.32f) {
+        if (config.mode == GameMode.MythicalHunt && spawnRng.nextFloat() < 0.34f) {
             return config.contract.targetEnemy
         }
         val pool = EnemyType.nonBossCreatures.filter { time >= it.unlockSec && it.weight > 0 }
         val total = pool.sumOf { it.weight }
-        var roll = rng.nextInt(max(1, total))
+        var roll = spawnRng.nextInt(max(1, total))
         for (t in pool) {
             roll -= t.weight
             if (roll < 0) return t
@@ -1014,7 +1224,7 @@ class FolkloreEngine(
         }
         val skin = config.equippedEnemySkins[t]
         val e = if (enemyPool.isNotEmpty()) enemyPool.removeFirst() else Enemy()
-        e.reset(t, x, y, hpMul, elite, skin, rng)
+        e.reset(t, x, y, hpMul, elite, skin, spawnRng)
         enemies += e
         return e
     }
@@ -1035,8 +1245,8 @@ class FolkloreEngine(
                 cue(SoundCue.BossRoar)
                 showBanner("PHASE II · ${b.type.title.uppercase()} ENRAGED!")
                 repeat(5) {
-                    val a = rng.nextFloat() * 6.283f
-                    spawnEnemy(if (it % 2 == 0) EnemyType.Manananggal else EnemyType.Tiyanak, px + cos(a) * 260f, py + sin(a) * 260f, 1.4f, false)
+                    val (sx, sy) = randomSpawnPos(pad = 10f)
+                    spawnEnemy(if (it % 2 == 0) EnemyType.Manananggal else EnemyType.Tiyanak, sx, sy, 1.4f, false)
                 }
             } else if (b.bossPhase == 2 && b.type == EnemyType.AncientAswang && b.hp < b.maxHp * 0.28f) {
                 b.bossPhase = 3
@@ -1075,10 +1285,23 @@ class FolkloreEngine(
         earnedLootChests++
         fragmentsEarned += 20
         bossRushPauseTimer = 6.0f
+        if (config.mode != GameMode.BossRush && config.mode != GameMode.DailyChallenge && config.mode != GameMode.MythicalHunt) {
+            nextEndlessBossSec = max(nextEndlessBossSec, time + 90f)
+        }
+        if (config.specialAnim == SpecialAnimId.CelestialHerald) {
+            specialAnimPulse = 0.7f
+            specialAnimKind = 3
+            spawnFx(1, px, py - 140f, px, py, 0.35f, 40f, colorHint = 0xFFFFCF4AL, evolved = true)
+        }
         if (config.mode == GameMode.BossRush && bossRushIndex < EnemyType.majorBosses.size) {
-            // Spawn shrine recovery pickups between Boss Rush stages
+            // Spawn shrine recovery pickups & rich XP between Boss Rush stages
             spawnPickup(px + 28f, py, 2, 50)
             spawnPickup(px - 28f, py, 4, 1)
+            repeat(10) {
+                val a = spawnRng.nextFloat() * 6.283f
+                val d = 24f + spawnRng.nextFloat() * 44f
+                spawnPickup(px + cos(a) * d, py + sin(a) * d, 0, 8)
+            }
             showBanner("SHRINE RECOVERY · NEXT BOSS INCOMING!")
         }
     }
@@ -1132,7 +1355,6 @@ class FolkloreEngine(
                             WeaponId.AncestralFlame -> { fireFlame(lvl); cd(1.55f - 0.09f * lvl) }
                             WeaponId.Sumpit -> { fireSumpit(lvl); cd(1.15f - 0.06f * lvl) }
                             WeaponId.Sibat -> { thrustSibat(lvl); cd(1.35f - 0.07f * lvl) }
-                            else -> 1f
                         }
                     } else weaponTimer[id] = t
                 }
@@ -1140,9 +1362,51 @@ class FolkloreEngine(
         }
     }
 
-    private fun nearest(count: Int, maxDist: Float = 380f): List<Enemy> =
-        enemies.asSequence().filter { !it.dead }.map { it to dist2(it.x - px, it.y - py) }
-            .filter { it.second < maxDist * maxDist }.sortedBy { it.second }.take(count).map { it.first }.toList()
+    private fun nearest(count: Int, maxDist: Float = 380f): List<Enemy> {
+        nearestScratch.clear()
+        nearestDistScratch.clear()
+        val maxD2 = maxDist * maxDist
+        val limit = count.coerceAtLeast(1)
+        for (i in 0 until enemies.size) {
+            val e = enemies[i]
+            if (e.dead) continue
+            val d2 = dist2(e.x - px, e.y - py)
+            if (d2 >= maxD2) continue
+            var pos = nearestScratch.size
+            if (pos < limit || d2 < nearestDistScratch[limit - 1]) {
+                while (pos > 0 && d2 < nearestDistScratch[pos - 1]) pos--
+                if (pos < limit) {
+                    if (nearestScratch.size < limit) {
+                        nearestScratch.add(e)
+                        nearestDistScratch.add(d2)
+                    }
+                    for (k in (nearestScratch.size - 1) downTo (pos + 1)) {
+                        nearestScratch[k] = nearestScratch[k - 1]
+                        nearestDistScratch[k] = nearestDistScratch[k - 1]
+                    }
+                    nearestScratch[pos] = e
+                    nearestDistScratch[pos] = d2
+                }
+            }
+        }
+        return nearestScratch
+    }
+
+    private fun nearestEnemyExcluding(x: Float, y: Float, maxDist: Float, excluded: HashSet<Enemy>): Enemy? {
+        val maxD2 = maxDist * maxDist
+        var best: Enemy? = null
+        var bestD2 = maxD2
+        for (i in 0 until enemies.size) {
+            val e = enemies[i]
+            if (e.dead || e in excluded) continue
+            val d2 = dist2(e.x - x, e.y - y)
+            if (d2 < bestD2) {
+                bestD2 = d2
+                best = e
+            }
+        }
+        return best
+    }
 
     private fun fireSalt(lvl: Int) {
         cue(SoundCue.Salt)
@@ -1160,7 +1424,7 @@ class FolkloreEngine(
             val l = max(0.001f, hypot(dx, dy)); dx /= l; dy /= l
             val spread = if (tgt == null || targets.size < shots) (i - (shots - 1) / 2f) * 0.18f else 0f
             val c = cos(spread); val s = sin(spread)
-            spawnProj(px, py, (dx * c - dy * s) * 270f, (dx * s + dy * c) * 270f, dmg, 1.5f, pierce, 0, WeaponId.Asin)
+            spawnProj(px, py, (dx * c - dy * s) * 270f, (dx * s + dy * c) * 270f, dmg, 1.5f * durationMul, pierce, 0, WeaponId.Asin, evolved = evo)
         }
     }
 
@@ -1173,7 +1437,7 @@ class FolkloreEngine(
         val perpX = -faceY; val perpY = faceX
         for (i in 0 until blades) {
             val off = (i - (blades - 1) / 2f) * 8f
-            spawnProj(px + perpX * off, py + perpY * off, faceX * 360f, faceY * 360f, dmg, 1.1f, pierce, 2, WeaponId.Balisong)
+            spawnProj(px + perpX * off, py + perpY * off, faceX * 360f, faceY * 360f, dmg, 1.1f * durationMul, pierce, 2, WeaponId.Balisong, evolved = evo)
         }
     }
 
@@ -1185,7 +1449,7 @@ class FolkloreEngine(
         val pierce = 1 + (if (evo) 3 else 0)
         for (i in 0 until count) {
             val a = orbitAngle * 0.7f + i * (2f * PI.toFloat() / count)
-            spawnProj(px, py, cos(a) * 185f, sin(a) * 185f, dmg, 2.2f, pierce, 4, WeaponId.AnitoSpirit, homing = true)
+            spawnProj(px, py, cos(a) * 185f, sin(a) * 185f, dmg, 2.2f * durationMul, pierce, 4, WeaponId.AnitoSpirit, homing = true, evolved = evo)
         }
     }
 
@@ -1198,7 +1462,7 @@ class FolkloreEngine(
         for (i in 0 until count) {
             val tgt = targets.getOrNull(i)
             val a = if (tgt != null) atan2(tgt.y - py, tgt.x - px) else rng.nextFloat() * 6.283f
-            spawnProj(px, py, cos(a) * 230f, sin(a) * 230f, dmg, 1.4f, if (evo) 3 else 1, 5, WeaponId.AncestralFlame)
+            spawnProj(px, py, cos(a) * 230f, sin(a) * 230f, dmg, 1.4f * durationMul, if (evo) 3 else 1, 5, WeaponId.AncestralFlame, evolved = evo)
         }
     }
 
@@ -1211,7 +1475,7 @@ class FolkloreEngine(
         for (i in 0 until count) {
             val tgt = targets.getOrNull(i)
             val a = if (tgt != null) atan2(tgt.y - py, tgt.x - px) else atan2(faceY, faceX) + (i - count / 2f) * 0.25f
-            spawnProj(px, py, cos(a) * 300f, sin(a) * 300f, dmg, 1.2f, 1 + (if (evo) 2 else 0), 6, WeaponId.Sumpit)
+            spawnProj(px, py, cos(a) * 300f, sin(a) * 300f, dmg, 1.2f * durationMul, 1 + (if (evo) 2 else 0), 6, WeaponId.Sumpit, evolved = evo)
         }
     }
 
@@ -1220,20 +1484,31 @@ class FolkloreEngine(
         val evo = isEvolved(WeaponId.Sibat)
         val reach = (82f + 12f * lvl + (if (evo) 32f else 0f)) * areaMul
         val dmg = (15f + 4.5f * lvl) * might * (if (evo) 1.75f else 1f)
-        val spears = if (evo || lvl >= 4) 2 else 1
+        val spears = (if (evo || lvl >= 4) 2 else 1) + extraCount
         val kb = if (hasSynergy("syn_vanguard")) 85f else 55f
+        val baseAng = atan2(faceY, faceX)
         for (sIdx in 0 until spears) {
-            val dirMul = if (sIdx == 0) 1f else -1f
-            val dx = faceX * dirMul; val dy = faceY * dirMul
+            val ang = when (sIdx) {
+                0 -> baseAng
+                1 -> baseAng + PI.toFloat()
+                else -> {
+                    val fanSign = if ((sIdx and 1) == 0) 1f else -1f
+                    baseAng + fanSign * (0.55f * (sIdx / 2))
+                }
+            }
+            val dx = cos(ang); val dy = sin(ang)
             val ex = px + dx * reach; val ey = py + dy * reach
-            spawnFx(9, px, py, ex, ey, 0.20f, reach)
+            spawnFx(9, px, py, ex, ey, 0.22f, reach, colorHint = 0xFFFFA94DL, evolved = evo)
             for (e in enemies) {
                 if (e.dead) continue
                 val dLine = pointToSegmentDist(e.x, e.y, px, py, ex, ey)
                 if (dLine <= e.radius + 14f) damage(e, dmg, kb, WeaponId.Sibat)
             }
+            for (pr in props) {
+                if (!pr.dead && pointToSegmentDist(pr.x, pr.y, px, py, ex, ey) <= 20f) breakProp(pr)
+            }
             if (evo) {
-                spawnProj(px, py, dx * 340f, dy * 340f, dmg * 0.7f, 0.9f, 5, 7, WeaponId.Sibat)
+                spawnProj(px, py, dx * 340f, dy * 340f, dmg * 0.7f, 0.9f * durationMul, 5, 7, WeaponId.Sibat, evolved = true)
             }
         }
     }
@@ -1243,11 +1518,22 @@ class FolkloreEngine(
         val count = 1 + lvl / 2 + extraCount + (if (evo) 1 else 0)
         val radius = (32f + 4f * lvl + (if (evo) 18f else 0f)) * areaMul
         val dmg = (4.8f + 1.8f * lvl) * might * (if (evo) 1.7f else 1f)
-        val dur = 2.6f + 0.2f * lvl
-        repeat(count) {
-            val a = rng.nextFloat() * 6.283f
-            val d = 55f + rng.nextFloat() * 95f
-            flasks += WaterFlask(px, py, px + cos(a) * d, py + sin(a) * d, radius, dmg, dur, evo)
+        val dur = (2.6f + 0.2f * lvl) * durationMul
+        val targets = nearest(count, 240f)
+        for (i in 0 until count) {
+            val tgt = if (targets.isNotEmpty()) targets[i % targets.size] else null
+            val tx: Float
+            val ty: Float
+            if (tgt != null) {
+                tx = tgt.x + (rng.nextFloat() - 0.5f) * 26f
+                ty = tgt.y + (rng.nextFloat() - 0.5f) * 26f
+            } else {
+                val a = rng.nextFloat() * 6.283f
+                val d = 55f + rng.nextFloat() * 95f
+                tx = px + cos(a) * d
+                ty = py + sin(a) * d
+            }
+            flasks += WaterFlask(px, py, tx, ty, radius, dmg, dur, evo)
         }
     }
 
@@ -1277,10 +1563,18 @@ class FolkloreEngine(
             }
             for (e in enemies) {
                 if (e.dead) continue
-                e.poolCd -= dt
-                if (e.poolCd <= 0f && dist2(e.x - p.x, e.y - p.y) < (p.radius + e.radius).pow(2)) {
-                    e.poolCd = 0.45f
-                    damage(e, p.damage, 4f, if (p.kind == 1) WeaponId.AncestralFlame else WeaponId.Tubig)
+                if (p.kind == 2) {
+                    if (e.mistCd <= 0f && dist2(e.x - p.x, e.y - p.y) < (p.radius + e.radius).pow(2)) {
+                        e.mistCd = 0.45f
+                        damage(e, p.damage, 2f, WeaponId.Sumpit)
+                        e.poisonTimer = max(e.poisonTimer, 2.5f * durationMul)
+                        e.poisonDps = max(e.poisonDps, p.damage * 0.45f)
+                    }
+                } else {
+                    if (e.poolCd <= 0f && dist2(e.x - p.x, e.y - p.y) < (p.radius + e.radius).pow(2)) {
+                        e.poolCd = 0.45f
+                        damage(e, p.damage, 4f, if (p.kind == 1) WeaponId.AncestralFlame else WeaponId.Tubig)
+                    }
                 }
             }
             for (pr in props) if (!pr.dead && dist2(pr.x - p.x, pr.y - p.y) < (p.radius + 10f).pow(2)) breakProp(pr)
@@ -1315,7 +1609,7 @@ class FolkloreEngine(
             val bs = it.next()
             bs.timer -= dt
             if (bs.timer <= 0f) {
-                spawnFx(6, bs.x, bs.y, 0f, 0f, 0.35f, bs.radius)
+                spawnFx(6, bs.x, bs.y, 0f, 0f, 0.35f, bs.radius, colorHint = if (bs.hurtsEnemies) 0xFF4FB3FFL else 0L)
                 decals += Decal(1, bs.x, bs.y, bs.radius * 0.85f, 3.8f, 3.8f)
                 addTrauma(0.45f)
                 cue(SoundCue.Lightning)
@@ -1323,8 +1617,7 @@ class FolkloreEngine(
                     for (e in enemies) if (!e.dead && dist2(e.x - bs.x, e.y - bs.y) < (bs.radius + e.radius).pow(2)) {
                         damage(e, 34f * might, 30f, null)
                     }
-                }
-                if (dist2(px - bs.x, py - bs.y) < bs.radius * bs.radius && iFrames <= 0f) {
+                } else if (dist2(px - bs.x, py - bs.y) < bs.radius * bs.radius && iFrames <= 0f) {
                     hurt(bs.damage)
                 }
                 it.remove()
@@ -1357,23 +1650,43 @@ class FolkloreEngine(
         val evo = isEvolved(WeaponId.Bolo)
         val reach = slashReach()
         val dmg = (13.5f + 4.2f * lvl) * might * (if (evo) 1.75f else 1f)
-        val sides = if (evo || lvl >= 4 || extraCount > 0) listOf(1f, -1f) else listOf(slashSide)
+        val coneHalf = if (extraCount >= 2) 1.35f else 1.1f
+        val sideCount = when {
+            extraCount >= 2 -> 4
+            evo || lvl >= 4 || extraCount > 0 -> 2
+            else -> 1
+        }
+        val baseSide = slashSide
         slashSide = -slashSide
         val kb = if (hasSynergy("syn_vanguard")) 88f else 60f
-        for (side in sides) {
-            val dirX = faceX * side; val dirY = faceY * side
-            val ang = atan2(dirY, dirX)
-            spawnFx(0, px, py, dirX, dirY, 0.22f, reach)
+        val baseAng = atan2(faceY, faceX)
+        for (sIdx in 0 until sideCount) {
+            val ang = when (sideCount) {
+                1 -> if (baseSide >= 0f) baseAng else baseAng + PI.toFloat()
+                2 -> if (sIdx == 0) baseAng else baseAng + PI.toFloat()
+                else -> baseAng + sIdx * (PI.toFloat() * 0.5f)
+            }
+            val dirX = cos(ang); val dirY = sin(ang)
+            spawnFx(0, px, py, dirX, dirY, 0.24f, reach, colorHint = if (evo) 0xFFFFCF4AL else 0xFFE03C3CL, evolved = evo)
             for (e in enemies) {
+                if (e.dead) continue
                 val dx = e.x - px; val dy = e.y - py
                 val d = hypot(dx, dy)
                 if (d > reach + e.radius) continue
                 var diff = atan2(dy, dx) - ang
                 while (diff > PI) diff -= (2 * PI).toFloat()
                 while (diff < -PI) diff += (2 * PI).toFloat()
-                if (abs(diff) < 1.1f) damage(e, dmg, kb, WeaponId.Bolo)
+                if (abs(diff) < coneHalf) damage(e, dmg, kb, WeaponId.Bolo)
             }
-            for (pr in props) if (!pr.dead && dist2(pr.x - px, pr.y - py) < (reach + 10f).pow(2)) breakProp(pr)
+            for (pr in props) {
+                if (pr.dead) continue
+                val dx = pr.x - px; val dy = pr.y - py
+                if (dx * dx + dy * dy > (reach + 12f).pow(2)) continue
+                var diff = atan2(dy, dx) - ang
+                while (diff > PI) diff -= (2 * PI).toFloat()
+                while (diff < -PI) diff += (2 * PI).toFloat()
+                if (abs(diff) < coneHalf) breakProp(pr)
+            }
         }
     }
 
@@ -1385,32 +1698,50 @@ class FolkloreEngine(
         if (pool.isEmpty()) return
         val splash = (30f + (if (evo) 18f else 0f)) * areaMul
         addTrauma(0.30f)
-        triggerFlash(0, 0.14f)
+        if (time - lastLightningFlashAt >= 0.50f) {
+            lastLightningFlashAt = time
+            triggerFlash(0, 0.14f)
+        }
         cue(SoundCue.Lightning)
-        repeat(strikes) {
-            val t = pool[rng.nextInt(pool.size)]
-            spawnFx(1, t.x, t.y - 160f, t.x, t.y, 0.25f, splash)
-            spawnFx(2, t.x, t.y, 0f, 0f, 0.3f, splash)
+        val startIdx = rng.nextInt(pool.size)
+        for (i in 0 until strikes) {
+            val t = pool[(startIdx + i) % pool.size]
+            spawnFx(1, t.x, t.y - 160f, t.x, t.y, 0.26f, splash, colorHint = if (evo) 0xFFFFCF4AL else 0xFF4FB3FFL, evolved = evo)
+            spawnFx(2, t.x, t.y, 0f, 0f, 0.30f, splash, colorHint = if (evo) 0xFFFFCF4AL else 0xFF4FB3FFL, evolved = evo)
             decals += Decal(0, t.x, t.y, splash * 0.45f, 3.0f, 3.0f)
             for (e in enemies) if (dist2(e.x - t.x, e.y - t.y) < (splash + e.radius).pow(2)) damage(e, dmg, 20f, WeaponId.Kidlat)
+            for (pr in props) if (!pr.dead && dist2(pr.x - t.x, pr.y - t.y) < (splash + 12f).pow(2)) breakProp(pr)
         }
     }
 
     private fun orbitDamage(lvl: Int, dt: Float) {
         val evo = isEvolved(WeaponId.Anting)
         val dmg = (6.5f + 2.5f * lvl) * might * (if (evo) 1.8f else 1f)
-        val amulets = orbitAmulets()
+        val n = amuletCount(lvl)
+        val r = orbitRadius()
+        val stepA = 2f * PI.toFloat() / n
         for (e in enemies) {
+            if (e.dead) continue
             e.orbitCd -= dt
             if (e.orbitCd > 0f) continue
-            for ((ax, ay) in amulets) {
-                if (dist2(e.x - ax, e.y - ay) < (e.radius + 9f).pow(2)) {
+            val hitR2 = (e.radius + 9f).pow(2)
+            for (i in 0 until n) {
+                val a = orbitAngle + i * stepA
+                val ax = px + cos(a) * r
+                val ay = py + sin(a) * r
+                if (dist2(e.x - ax, e.y - ay) < hitR2) {
                     damage(e, dmg, 45f, WeaponId.Anting); cue(SoundCue.AntingPulse); e.orbitCd = 0.4f; break
                 }
             }
         }
-        for (pr in props) if (!pr.dead) {
-            for ((ax, ay) in amulets) if (dist2(pr.x - ax, pr.y - ay) < 20f * 20f) { breakProp(pr); break }
+        for (pr in props) {
+            if (pr.dead) continue
+            for (i in 0 until n) {
+                val a = orbitAngle + i * stepA
+                val ax = px + cos(a) * r
+                val ay = py + sin(a) * r
+                if (dist2(pr.x - ax, pr.y - ay) < 20f * 20f) { breakProp(pr); break }
+            }
         }
     }
 
@@ -1418,16 +1749,33 @@ class FolkloreEngine(
         val r = auraRadius()
         val evo = isEvolved(WeaponId.Bawang)
         val dmg = (3.8f + 1.6f * lvl) * might * (if (evo) 1.65f else 1f)
-        var touched = 0
+        var enemyInside = false
         for (e in enemies) {
+            if (e.dead) continue
             e.auraCd -= dt
-            if (e.auraCd > 0f) continue
-            if (dist2(e.x - px, e.y - py) < (r + e.radius).pow(2)) {
-                damage(e, dmg, 14f, WeaponId.Bawang); e.auraCd = 0.5f; touched++
+            val hitR = r + e.radius
+            val inRange = dist2(e.x - px, e.y - py) < hitR * hitR
+            if (inRange) enemyInside = true
+            if (e.auraCd <= 0f && inRange) {
+                damage(e, dmg, 14f, WeaponId.Bawang)
+                e.auraCd = 0.5f
             }
         }
         for (pr in props) if (!pr.dead && dist2(pr.x - px, pr.y - py) < (r + 10f).pow(2)) breakProp(pr)
-        if (evo && touched > 0) { auraRegen += dt; if (auraRegen > 1f) { auraRegen = 0f; hp = min(maxHp, hp + 1f) } }
+        if (evo) {
+            if (enemyInside) {
+                auraRegen += dt
+                if (auraRegen >= 0.65f) {
+                    auraRegen -= 0.65f
+                    if (hp < maxHp) {
+                        hp = min(maxHp, hp + 1f)
+                        spawnPopup(px, py - 20f, 1, critical = false, isHeal = true)
+                    }
+                }
+            } else {
+                auraRegen = min(auraRegen, 0.5f)
+            }
+        }
     }
 
     private fun damage(e: Enemy, baseAmount: Float, knock: Float, source: WeaponId?, forceCrit: Boolean = false) {
@@ -1445,16 +1793,20 @@ class FolkloreEngine(
 
         // Status effects from weapons & synergies
         if (source == WeaponId.AncestralFlame || (source == WeaponId.Asin && hasSynergy("syn_hearth"))) {
-            e.burnTimer = 2.5f
-            e.burnDps = max(e.burnDps, baseAmount * 0.35f)
+            val burnMul = if (hasSynergy("syn_hearth")) 1.25f else 1f
+            e.burnTimer = 2.5f * durationMul
+            e.burnDps = max(e.burnDps, baseAmount * 0.35f * burnMul)
+            e.burnSource = source
         }
         if (source == WeaponId.Sumpit) {
-            e.poisonTimer = 3.5f
+            e.poisonTimer = 3.5f * durationMul
             e.poisonDps = max(e.poisonDps, baseAmount * 0.45f)
         }
         if (source == WeaponId.Balisong && isCrit && hasSynergy("syn_tempest")) {
+            val sparkBonus = baseAmount * 0.4f
             spawnFx(1, e.x, e.y - 70f, e.x, e.y, 0.18f, 18f)
-            e.hp -= baseAmount * 0.4f
+            e.hp -= sparkBonus
+            weaponDamage[WeaponId.Kidlat] = (weaponDamage[WeaponId.Kidlat] ?: 0f) + sparkBonus
         }
 
         val dx = e.x - px; val dy = e.y - py; val l = max(0.001f, hypot(dx, dy))
@@ -1465,7 +1817,21 @@ class FolkloreEngine(
             amount.roundToInt().coerceAtLeast(1),
             critical = isCrit || amount >= 25f
         )
-        spawnFx(8, e.x, e.y, nx, ny, 0.18f, 10f)
+        val elemHint = when (source) {
+            WeaponId.Asin -> 0xFF8BE2FFL
+            WeaponId.Anting -> 0xFFFFCF4AL
+            WeaponId.Bolo -> 0xFFE03C3CL
+            WeaponId.Bawang -> 0xFFC06EFFL
+            WeaponId.Kidlat -> 0xFF4FB3FFL
+            WeaponId.Balisong -> 0xFFDDE7F0L
+            WeaponId.Tubig -> 0xFF4AF2D8L
+            WeaponId.AnitoSpirit -> 0xFF6CF7DEL
+            WeaponId.AncestralFlame -> 0xFFFF6E38L
+            WeaponId.Sumpit -> 0xFF34D399L
+            WeaponId.Sibat -> 0xFFFFA94DL
+            null -> 0xFFFFFFFFL
+        }
+        spawnFx(8, e.x, e.y, nx, ny, 0.19f, if (isCrit) 14f else 10f, colorHint = elemHint, evolved = isCrit)
         cue(SoundCue.Hit)
         if (!e.type.boss && freezeTimer <= 0f) {
             val kScale = if (e.elite) 0.25f else 1f
@@ -1519,7 +1885,7 @@ class FolkloreEngine(
 
         spawnFx(7, e.x, e.y, 0f, 0f, 0.34f, e.radius * 1.45f)
         cue(SoundCue.Kill)
-        val gem = e.type.xp
+        val gem = if (config.mode == GameMode.BossRush && e.type == EnemyType.Duwende) max(3, e.type.xp) else e.type.xp
         if (e.type.boss || e.elite) {
             val tier = if (e.type.boss) Rarity.Legendary else rollChestTier()
             val count = when (tier) {
@@ -1538,7 +1904,8 @@ class FolkloreEngine(
             }
             decals += Decal(2, e.x, e.y, e.radius * 1.2f, 3.5f, 3.5f)
             spawnPickup(e.x, e.y, 3, count, tier)
-            repeat(if (e.type.boss) 10 else 3) { spawnPickup(e.x + rng.nextFloat() * 36 - 18, e.y + rng.nextFloat() * 36 - 18, 0, gem) }
+            val dropGem = if (e.type.boss) max(20, (gem * 0.6f).roundToInt()) else gem
+            repeat(if (e.type.boss) 10 else 3) { spawnPickup(e.x + rng.nextFloat() * 36 - 18, e.y + rng.nextFloat() * 36 - 18, 0, dropGem) }
             if (e.type.boss) repeat(10) { spawnPickup(e.x + rng.nextFloat() * 44 - 22, e.y + rng.nextFloat() * 44 - 22, 1, 6) }
             return
         }
@@ -1560,7 +1927,7 @@ class FolkloreEngine(
         while (it.hasNext()) {
             val p = it.next()
             if (p.homing && p.kind == 4) {
-                val tgt = nearest(1, 240f).firstOrNull()
+                val tgt = nearestEnemyExcluding(p.x, p.y, 240f, p.hit)
                 if (tgt != null) {
                     val dx = tgt.x - p.x; val dy = tgt.y - p.y
                     val d = max(0.001f, hypot(dx, dy))
@@ -1573,7 +1940,8 @@ class FolkloreEngine(
             p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt
             if (p.life <= 0f) {
                 if (p.kind == 5 && isEvolved(WeaponId.AncestralFlame)) {
-                    pools += WaterPool(p.x, p.y, 28f * areaMul, p.damage * 0.4f, 1.8f, 1.8f, true, kind = 1)
+                    val burnMult = if (hasSynergy("syn_hearth")) 1.25f else 1f
+                    pools += WaterPool(p.x, p.y, 28f * areaMul, p.damage * 0.4f * burnMult, 1.8f * durationMul, 1.8f * durationMul, true, kind = 1)
                 }
                 it.remove()
                 if (projPool.size < 160) projPool.addLast(p)
@@ -1595,9 +1963,23 @@ class FolkloreEngine(
                 if (dist2(e.x - p.x, e.y - p.y) < (e.radius + 5f).pow(2)) {
                     p.hit += e
                     damage(e, p.damage, 26f, p.source)
-                    spawnFx(3, p.x, p.y, 0f, 0f, 0.15f, 7f)
+                    val fxColor = when (p.source) {
+                        WeaponId.Asin -> if (p.evolved) 0xFFFFCF4AL else 0xFF8BE2FFL
+                        WeaponId.Balisong -> if (p.evolved) 0xFFFFCF4AL else 0xFFEAF2FAL
+                        WeaponId.AnitoSpirit -> 0xFF6CF7DEL
+                        WeaponId.AncestralFlame -> 0xFFFF6E38L
+                        WeaponId.Sumpit -> 0xFF34D399L
+                        WeaponId.Sibat -> 0xFFFFA94DL
+                        else -> 0L
+                    }
+                    spawnFx(3, p.x, p.y, 0f, 0f, 0.18f, if (p.evolved) 11f else 8f, colorHint = fxColor, evolved = p.evolved)
                     if (p.kind == 5) {
-                        pools += WaterPool(p.x, p.y, 24f * areaMul, p.damage * 0.32f, 1.6f, 1.6f, isEvolved(WeaponId.AncestralFlame), kind = 1)
+                        val burnMult = if (hasSynergy("syn_hearth")) 1.25f else 1f
+                        pools += WaterPool(p.x, p.y, 24f * areaMul, p.damage * 0.32f * burnMult, 1.6f * durationMul, 1.6f * durationMul, isEvolved(WeaponId.AncestralFlame), kind = 1)
+                    } else if (p.kind == 6 && p.evolved) {
+                        val mistR = 28f * areaMul
+                        spawnFx(2, p.x, p.y, 0f, 0f, 0.28f, mistR * 0.8f, colorHint = 0xFF34D399L, evolved = true)
+                        pools += WaterPool(p.x, p.y, mistR, p.damage * 0.42f, 2.2f * durationMul, 2.2f * durationMul, evolved = true, kind = 2)
                     }
                     p.pierce--
                     if (p.pierce <= 0) { used = true; break }
@@ -1615,23 +1997,48 @@ class FolkloreEngine(
         var contact: Enemy? = null
         val frozen = freezeTimer > 0f
         val n = enemies.size
-        val eventSpdMul = if (activeEvent == WorldEventType.BloodMoon) 1.18f else 1f
+        val dailyFast = config.mode == GameMode.DailyChallenge && dailyMutatorIndex == 0
+        val eventSpdMul = if ((activeEvent == WorldEventType.BloodMoon && config.mode != GameMode.BloodMoon) || dailyFast) 1.18f else 1f
+
+        // Rebuild zero-allocation spatial hash over live enemies
+        if (nextInCell.size < n) nextInCell = IntArray(max(n * 2, 256))
+        cellHeads.fill(-1)
+        for (idx in 0 until n) {
+            val e = enemies[idx]
+            if (e.dead) { nextInCell[idx] = -1; continue }
+            val gx = floor(e.x / CELL_SIZE).toInt()
+            val gy = floor(e.y / CELL_SIZE).toInt()
+            val bucket = ((gx * 73856093) xor (gy * 19349663)) and (GRID_BUCKETS - 1)
+            nextInCell[idx] = cellHeads[bucket]
+            cellHeads[bucket] = idx
+        }
+
+        val knockDecay = exp(-9.5f * dt)
+        val wrapDist = max(SPAWN_RADIUS * 2f, hypot(viewHalfW, viewHalfH) * 1.65f)
+        val spawnRx = max(230f, viewHalfW + 26f)
+        val spawnRy = max(310f, viewHalfH + 26f)
 
         for (idx in 0 until n) {
             val e = enemies[idx]
             if (e.dead) continue
             e.flash = max(0f, e.flash - dt)
             e.hitSquash = max(0f, e.hitSquash - 2.4f * dt)
+            e.poolCd = max(0f, e.poolCd - dt)
+            e.mistCd = max(0f, e.mistCd - dt)
 
-            // DoT effects (burn / poison)
+            // DoT effects (burn / poison) with proper weapon damage attribution
             if (e.burnTimer > 0f) {
                 e.burnTimer -= dt
+                val burnDmg = min(e.hp.coerceAtLeast(0f), e.burnDps * dt)
                 e.hp -= e.burnDps * dt
+                if (burnDmg > 0f) weaponDamage[e.burnSource] = (weaponDamage[e.burnSource] ?: 0f) + burnDmg
                 if (e.hp <= 0f) { kill(e); continue }
             }
             if (e.poisonTimer > 0f) {
                 e.poisonTimer -= dt
+                val poisonDmg = min(e.hp.coerceAtLeast(0f), e.poisonDps * dt)
                 e.hp -= e.poisonDps * dt
+                if (poisonDmg > 0f) weaponDamage[WeaponId.Sumpit] = (weaponDamage[WeaponId.Sumpit] ?: 0f) + poisonDmg
                 if (e.hp <= 0f) { kill(e); continue }
             }
 
@@ -1693,33 +2100,48 @@ class FolkloreEngine(
                     updateBossBehavior(e, dx, dy, d, dt, hpScaleDamage)
                     sp *= (1f + 0.18f * (e.bossPhase - 1))
                 } else {
-                    updateCreatureBehavior(e, dx, dy, d, dt, hpScaleDamage)?.let { (ndx, ndy, nsp) ->
-                        dx = ndx; dy = ndy; sp = nsp
-                    }
+                    val mod = updateCreatureBehavior(e, dx, dy, sp, d, dt, hpScaleDamage)
+                    dx = mod.first; dy = mod.second; sp = mod.third
                 }
 
                 var sepX = 0f; var sepY = 0f
-                val start = max(0, idx - 12); val end = min(n, idx + 12)
-                for (j in start until end) {
-                    if (j == idx) continue
-                    val o = enemies[j]
-                    if (o.dead) continue
-                    val sx = e.x - o.x; val sy = e.y - o.y
-                    val minD = e.radius + o.radius
-                    val sd2 = sx * sx + sy * sy
-                    if (sd2 > 0.01f && sd2 < minD * minD) {
-                        val sd = sqrt(sd2)
-                        val push = (minD - sd) / minD
-                        sepX += sx / sd * push * 38f
-                        sepY += sy / sd * push * 38f
+                val gx = floor(e.x / CELL_SIZE).toInt()
+                val gy = floor(e.y / CELL_SIZE).toInt()
+                val selfMass = if (e.type.boss) 0.15f else if (e.elite) 0.45f else 1f
+                for (oy in -1..1) for (ox in -1..1) {
+                    val bucket = (((gx + ox) * 73856093) xor ((gy + oy) * 19349663)) and (GRID_BUCKETS - 1)
+                    var j = cellHeads[bucket]
+                    while (j != -1) {
+                        if (j != idx) {
+                            val o = enemies[j]
+                            if (!o.dead) {
+                                val sx = e.x - o.x; val sy = e.y - o.y
+                                val minD = e.radius + o.radius
+                                val sd2 = sx * sx + sy * sy
+                                if (sd2 < minD * minD) {
+                                    if (sd2 <= 0.01f) {
+                                        val a = (idx - j) * 2.3999632f + e.packAngle
+                                        sepX += cos(a) * 95f * selfMass
+                                        sepY += sin(a) * 95f * selfMass
+                                    } else {
+                                        val sd = sqrt(sd2)
+                                        val push = (minD - sd) / minD
+                                        val otherScale = if (o.type.boss) 1.6f else 1f
+                                        sepX += (sx / sd) * push * 115f * selfMass * otherScale
+                                        sepY += (sy / sd) * push * 115f * selfMass * otherScale
+                                    }
+                                }
+                            }
+                        }
+                        j = nextInCell[j]
                     }
                 }
                 e.x += (dx * sp + sepX + e.knockX * 6f) * dt
                 e.y += (dy * sp + sepY + e.knockY * 6f) * dt
-                e.knockX *= 0.86f; e.knockY *= 0.86f
-                if (d > SPAWN_RADIUS * 2f && !e.type.boss && !e.elite) {
-                    val a = atan2(faceY, faceX) + (rng.nextFloat() - 0.5f) * 2.2f
-                    e.x = px + cos(a) * SPAWN_RADIUS; e.y = py + sin(a) * SPAWN_RADIUS
+                e.knockX *= knockDecay; e.knockY *= knockDecay
+                if (d > wrapDist && !e.type.boss && !e.elite) {
+                    val a = atan2(faceY, faceX) + (spawnRng.nextFloat() - 0.5f) * 2.2f
+                    e.x = px + cos(a) * spawnRx; e.y = py + sin(a) * spawnRy
                 }
             }
             val dToHero = hypot(px - e.x, py - e.y)
@@ -1738,9 +2160,9 @@ class FolkloreEngine(
     }
 
     /** Unique per-creature movement and attack patterns. Returns modified (dx, dy, speed). */
-    private fun updateCreatureBehavior(e: Enemy, dxIn: Float, dyIn: Float, d: Float, dt: Float, hpScaleDamage: Float): Triple<Float, Float, Float>? {
+    private fun updateCreatureBehavior(e: Enemy, dxIn: Float, dyIn: Float, spIn: Float, d: Float, dt: Float, hpScaleDamage: Float): Triple<Float, Float, Float> {
         var dx = dxIn; var dy = dyIn
-        var sp = e.type.speed * (if (e.elite) 1.12f else 1f) * config.mode.speedMul
+        var sp = spIn
 
         when (e.type) {
             EnemyType.Tiyanak -> {
@@ -1819,14 +2241,15 @@ class FolkloreEngine(
                 }
             }
             EnemyType.Sigbin -> {
-                // Erratic zig-zag scuttle & elite charge
+                // Erratic zig-zag scuttle; elite charges aim straight at player before zig-zag
+                val rawDx = dx; val rawDy = dy
                 val zig = sin(e.phase * 1.9f) * 0.85f
                 val ndx = dx - dy * zig; val ndy = dy + dx * zig
                 val nl = max(0.001f, hypot(ndx, ndy)); dx = ndx / nl; dy = ndy / nl
                 if (e.elite) {
                     e.actionCd -= dt
                     if (e.actionCd <= 0f && d < 210f) {
-                        e.actionCd = 4.0f; e.chargeTelegraph = 0.65f; e.chargeVx = dx; e.chargeVy = dy; cue(SoundCue.Warning)
+                        e.actionCd = 4.0f; e.chargeTelegraph = 0.65f; e.chargeVx = rawDx; e.chargeVy = rawDy; cue(SoundCue.Warning)
                     }
                 }
             }
@@ -1857,7 +2280,7 @@ class FolkloreEngine(
                 if (e.hp < e.maxHp * 0.65f) sp *= 1.42f
             }
             EnemyType.Berbalang -> {
-                // Astral teleportation ambush with clear destination telegraph
+                // Astral teleportation ambush with distinct purple portal telegraph (not a damaging strike ring)
                 e.actionCd -= dt
                 if (e.actionCd <= 0f && d in 90f..260f) {
                     e.actionCd = 5.5f
@@ -1865,7 +2288,7 @@ class FolkloreEngine(
                     e.teleportX = px + cos(a) * 85f
                     e.teleportY = py + sin(a) * 85f
                     e.teleportTelegraph = 0.75f
-                    bossStrikes += BossStrike(e.teleportX, e.teleportY, 22f, 0f, 0.75f, 0.75f)
+                    spawnFx(10, e.teleportX, e.teleportY, 0f, 0f, 0.75f, e.radius * 1.7f, colorHint = 0xFFC06EFFL)
                 }
             }
             EnemyType.Sarangay -> {
@@ -2035,8 +2458,7 @@ class FolkloreEngine(
         val r2 = pickupRadius * pickupRadius
         var magnetTriggered = false
         var rosaryTriggered = false
-        var chestTierFound: Rarity? = null
-        var chestCountFound = 0
+        val pullSpeedBase = max(340f, moveSpeed * 2.25f)
 
         for (i in pickups.indices.reversed()) {
             val g = pickups[i]
@@ -2049,7 +2471,7 @@ class FolkloreEngine(
                     g.x -= (px - g.x) / d * 65f * dt
                     g.y -= (py - g.y) / d * 65f * dt
                 } else {
-                    val sp = 275f + 165f * (1f - min(1f, d / 120f))
+                    val sp = pullSpeedBase + 170f * (1f - min(1f, d / 120f))
                     g.x += (px - g.x) / d * sp * dt; g.y += (py - g.y) / d * sp * dt
                 }
             }
@@ -2059,7 +2481,7 @@ class FolkloreEngine(
                     0 -> { gainXp(max(1, (g.value * xpGainMul).roundToInt())); cue(SoundCue.GemPickup) }
                     1 -> { coinsEarned += g.value; cue(SoundCue.CoinPickup) }
                     2 -> { hp = min(maxHp, hp + g.value); cue(SoundCue.Heal) }
-                    3 -> if (g.value > chestCountFound) { chestCountFound = g.value; chestTierFound = g.tier }
+                    3 -> queuedChests.addLast(g.value to g.tier)
                     4 -> magnetTriggered = true
                     5 -> rosaryTriggered = true
                     6 -> { freezeTimer = 7f; cue(SoundCue.Freeze); showBanner("ORASAN · ENEMIES FROZEN") }
@@ -2082,27 +2504,67 @@ class FolkloreEngine(
             for (e in enemies) if (!e.type.boss && !e.dead && dist2(e.x - px, e.y - py) < 320f * 320f) kill(e)
             showBanner("SINAG · NIGHT PURIFIED")
         }
-        if (chestCountFound > 0) openChest(chestCountFound, chestTierFound ?: Rarity.Common)
-        if (pickups.size > 450) pickups.subList(0, pickups.size - 450).clear()
+        if (queuedChests.isNotEmpty() && state == RunState.Playing) {
+            val (cCount, cTier) = queuedChests.removeFirst()
+            openChest(cCount, cTier)
+        }
+        condenseExcessPickups()
         if (projectiles.size > 320) projectiles.subList(0, projectiles.size - 320).clear()
         if (fx.size > 180) fx.subList(0, fx.size - 180).clear()
         if (decals.size > 24) decals.subList(0, decals.size - 24).clear()
-        if (pools.size > 30) pools.subList(0, pools.size - 30).clear()
+        if (pools.size > 36) pools.subList(0, pools.size - 36).clear()
         if (flasks.size > 30) flasks.subList(0, flasks.size - 30).clear()
         if (bossStrikes.size > 14) bossStrikes.subList(0, bossStrikes.size - 14).clear()
         if (bossBeams.size > 10) bossBeams.subList(0, bossBeams.size - 10).clear()
         if (groundHazards.size > 18) groundHazards.subList(0, groundHazards.size - 18).clear()
     }
 
+    /** Condenses oldest XP gems / coins when pickups exceed 450 without ever deleting Chests or powerups. */
+    private fun condenseExcessPickups() {
+        if (pickups.size <= 450) return
+        var targetGem: Pickup? = null
+        var targetCoin: Pickup? = null
+        for (i in pickups.indices) {
+            val p = pickups[i]
+            if (p.kind == 0 && targetGem == null) targetGem = p
+            else if (p.kind == 1 && targetCoin == null) targetCoin = p
+            if (targetGem != null && targetCoin != null) break
+        }
+        var idx = 0
+        while (pickups.size > 420 && idx < pickups.size) {
+            val p = pickups[idx]
+            if (p.kind == 0 && targetGem != null && p !== targetGem) {
+                targetGem.value += p.value
+                pickups.removeAt(idx)
+                if (pickupPool.size < 256) pickupPool.addLast(p)
+                continue
+            }
+            idx++
+        }
+        idx = 0
+        while (pickups.size > 450 && idx < pickups.size) {
+            val p = pickups[idx]
+            if (p.kind == 1 && targetCoin != null && p !== targetCoin) {
+                targetCoin.value += p.value
+                pickups.removeAt(idx)
+                if (pickupPool.size < 256) pickupPool.addLast(p)
+                continue
+            }
+            idx++
+        }
+    }
+
     private fun gainXp(v: Int) {
+        if (v <= 0) return
         xp += v
+        totalXpEarned += v
         while (xp >= xpTarget) { xp -= xpTarget; level++; pendingLevelUps++ }
     }
 
     // ---------------------------------------------------------------- level up, reroll & chests
 
     private fun rollUpgradeRarity(): Rarity {
-        val (r, _) = FolkloreLootEngine.rollRarity(rng, 0, (luckFactor - 1f).coerceAtLeast(0f))
+        val (r, _) = FolkloreLootEngine.rollRarity(lootRng, 0, (luckFactor - 1f).coerceAtLeast(0f))
         return r
     }
 
@@ -2110,6 +2572,11 @@ class FolkloreEngine(
         pendingLevelUps--
         buildLevelChoices()
         cue(SoundCue.LevelUp)
+        if (config.specialAnim == SpecialAnimId.SolarEntrance || config.specialAnim == SpecialAnimId.CelestialHerald) {
+            specialAnimPulse = 0.6f
+            specialAnimKind = if (config.specialAnim == SpecialAnimId.CelestialHerald) 3 else 1
+            spawnFx(11, px, py, 0f, 0f, 0.35f, 65f, colorHint = 0xFFFFCF4AL, evolved = true)
+        }
         state = RunState.LevelUp
         revision++
     }
@@ -2117,12 +2584,13 @@ class FolkloreEngine(
     fun reroll(): Boolean {
         if (state != RunState.LevelUp || rerollsLeft <= 0) return false
         rerollsLeft--
-        buildLevelChoices()
+        val prevIds = choices.map { it.id }.toSet()
+        buildLevelChoices(avoidIds = prevIds)
         revision++
         return true
     }
 
-    private fun buildLevelChoices() {
+    private fun buildLevelChoices(avoidIds: Set<String> = emptySet()) {
         val opts = ArrayList<Upgrade>()
         for ((w, l) in weapons) if (l < MAX_LEVEL) {
             val rar = rollUpgradeRarity()
@@ -2149,7 +2617,7 @@ class FolkloreEngine(
         }
         if (weapons.size < MAX_WEAPONS) for (w in WeaponId.entries) if (w !in weapons) {
             val synMatch = WeaponSynergies.firstOrNull { (it.weaponA == w && it.weaponB in weapons) || (it.weaponB == w && it.weaponA in weapons) }
-            val rar = if (synMatch != null) Rarity.Rare else if (rng.nextFloat() < 0.28f * luckFactor) Rarity.Uncommon else Rarity.Common
+            val rar = if (synMatch != null) Rarity.Rare else if (lootRng.nextFloat() < 0.28f * luckFactor) Rarity.Uncommon else Rarity.Common
             val note = if (synMatch != null) "${w.blurb} [Synergy: ${synMatch.title}]" else w.blurb
             opts += Upgrade("nw$w", "New: ${w.title}", note, w, null, 0, 1, rar)
         }
@@ -2157,7 +2625,19 @@ class FolkloreEngine(
             val rar = rollUpgradeRarity()
             val gain = if (rar == Rarity.Legendary && l + 2 <= p.maxLevel) 2 else 1
             val targetLvl = min(p.maxLevel, l + gain)
-            opts += Upgrade("p$p", "${p.title} Lv$targetLvl", p.blurb, null, p, 3, gain, rar)
+            val bonusCoins = if (rar == Rarity.Epic) 15 else if (rar == Rarity.Legendary) 25 else 0
+            val bonusHeal = if (rar == Rarity.Rare || rar == Rarity.Epic) 15f else 0f
+            val extra = buildList {
+                if (gain > 1) add("+$gain Levels!")
+                if (bonusHeal > 0f) add("+${bonusHeal.toInt()} HP")
+                if (bonusCoins > 0) add("+${bonusCoins}c")
+            }.joinToString(" · ")
+            opts += Upgrade(
+                "p$p",
+                "${p.title} Lv$targetLvl",
+                if (extra.isNotEmpty()) "$extra · ${p.blurb}" else p.blurb,
+                null, p, 3, gain, rar, bonusCoins, bonusHeal
+            )
         }
         if (passives.size < MAX_PASSIVES) for (p in PassiveId.entries) if (p !in passives) {
             val partner = WeaponId.entries.firstOrNull { it.partner == p }
@@ -2165,11 +2645,18 @@ class FolkloreEngine(
             val hint = if (partner != null) "${p.blurb} (Evolves ${partner.title})" else p.blurb
             opts += Upgrade("np$p", "New: ${p.title}", hint, null, p, 2, 1, rar)
         }
-        opts.shuffle(rng)
-        val picked = opts.take(3).toMutableList()
+        opts.shuffle(lootRng)
+        val picked = if (avoidIds.isNotEmpty() && opts.size > 3) {
+            val fresh = opts.filter { it.id !in avoidIds }
+            val rem = opts.filter { it.id in avoidIds }
+            (fresh + rem).take(3).toMutableList()
+        } else {
+            opts.take(3).toMutableList()
+        }
         if (picked.isEmpty()) {
             picked += Upgrade("heal", "Suman", "Restore 45 HP.", null, null, 4, 1, Rarity.Uncommon)
             picked += Upgrade("coin", "Barya Jackpot", "+50 coins.", null, null, 5, 1, Rarity.Rare)
+            picked += Upgrade("surge", "Diwa Surge", "+4% Might, +2% Speed & +15 HP.", null, null, 7, 1, Rarity.Epic, bonusHeal = 15f)
         }
         choices = picked
     }
@@ -2186,7 +2673,7 @@ class FolkloreEngine(
                 for ((w, l) in weapons) if (l < MAX_LEVEL) pool += Upgrade("w$w", "${w.title} Lv${l + 1}", w.blurb, w, null, 1, 1, tier)
                 for ((p, l) in passives) if (l < p.maxLevel) pool += Upgrade("p$p", "${p.title} Lv${l + 1}", p.blurb, null, p, 3, 1, tier)
                 if (pool.isNotEmpty()) {
-                    val u = pool[rng.nextInt(pool.size)]
+                    val u = pool[lootRng.nextInt(pool.size)]
                     applyUpgrade(u)
                     granted += u
                 } else {
@@ -2202,11 +2689,11 @@ class FolkloreEngine(
             Rarity.Rare -> 38
             Rarity.Uncommon -> 26
             else -> 18
-        } + rng.nextInt(18)
+        } + lootRng.nextInt(18)
         coinsEarned += chestBonusCoins
         hp = min(maxHp, hp + 20f)
         chestRewards = granted
-        cue(SoundCue.ChestOpen)
+        cue(SoundCue.ChestShake)
         state = RunState.Chest
         revision++
     }
@@ -2215,7 +2702,12 @@ class FolkloreEngine(
         if (state != RunState.Chest) return
         chestRewards = emptyList()
         state = RunState.Playing
-        if (pendingLevelUps > 0) openLevelUp()
+        if (queuedChests.isNotEmpty()) {
+            val (nextCount, nextTier) = queuedChests.removeFirst()
+            openChest(nextCount, nextTier)
+        } else if (pendingLevelUps > 0) {
+            openLevelUp()
+        }
         revision++
     }
 
@@ -2225,23 +2717,30 @@ class FolkloreEngine(
         applyUpgrade(u)
         choices = emptyList()
         state = RunState.Playing
-        if (pendingLevelUps > 0) openLevelUp()
+        if (queuedChests.isNotEmpty()) {
+            val (nextCount, nextTier) = queuedChests.removeFirst()
+            openChest(nextCount, nextTier)
+        } else if (pendingLevelUps > 0) {
+            openLevelUp()
+        }
         revision++
     }
 
     private fun applyUpgrade(u: Upgrade) {
         when (u.kind) {
-            0 -> { weapons[u.weapon!!] = 1; weaponTimer[u.weapon] = 0f; weaponDamage.putIfAbsent(u.weapon, 0f) }
+            0 -> { weapons[u.weapon!!] = 1; weaponTimer[u.weapon] = 0f; if (u.weapon !in weaponDamage) weaponDamage[u.weapon] = 0f }
             1 -> weapons[u.weapon!!] = min(MAX_LEVEL, weaponLevel(u.weapon) + u.levelsGain)
             2 -> passives[u.passive!!] = 1
             3 -> passives[u.passive!!] = min(u.passive.maxLevel, passiveLevel(u.passive) + u.levelsGain)
             4 -> hp = min(maxHp, hp + 45f)
-            5 -> coinsEarned += 35
+            5 -> coinsEarned += 50
             6 -> evolvedWeapons += u.weapon!!
+            7 -> endlessSurgeStacks++
         }
         if (u.bonusCoins > 0) coinsEarned += u.bonusCoins
         if (u.bonusHeal > 0f) hp = min(maxHp, hp + u.bonusHeal)
         if ((u.kind == 2 || u.kind == 3) && u.passive == PassiveId.Buhay) hp = min(maxHp, hp + 20f * u.levelsGain)
+        if ((u.kind == 2 || u.kind == 3) && u.passive == PassiveId.Kalasag) hp = min(maxHp, hp + 10f * u.levelsGain)
     }
 
     fun abandon() {
@@ -2260,9 +2759,12 @@ class FolkloreEngine(
     )
 
     // Pool Helpers
-    private fun spawnProj(x: Float, y: Float, vx: Float, vy: Float, damage: Float, life: Float, pierce: Int, kind: Int, source: WeaponId?, homing: Boolean = false) {
+    private fun spawnProj(
+        x: Float, y: Float, vx: Float, vy: Float, damage: Float, life: Float,
+        pierce: Int, kind: Int, source: WeaponId?, homing: Boolean = false, evolved: Boolean = false
+    ) {
         val p = if (projPool.isNotEmpty()) projPool.removeFirst() else Projectile()
-        p.reset(x, y, vx, vy, damage, life, pierce, kind, source, homing)
+        p.reset(x, y, vx, vy, damage, life, pierce, kind, source, homing, evolved)
         projectiles += p
     }
 
@@ -2272,9 +2774,12 @@ class FolkloreEngine(
         pickups += p
     }
 
-    private fun spawnFx(kind: Int, x: Float, y: Float, x2: Float, y2: Float, maxLife: Float, size: Float, colorHint: Long = 0L) {
+    private fun spawnFx(
+        kind: Int, x: Float, y: Float, x2: Float, y2: Float,
+        maxLife: Float, size: Float, colorHint: Long = 0L, evolved: Boolean = false
+    ) {
         val f = if (fxPool.isNotEmpty()) fxPool.removeFirst() else Fx()
-        f.reset(kind, x, y, x2, y2, maxLife, size, colorHint)
+        f.reset(kind, x, y, x2, y2, maxLife, size, colorHint, evolved)
         fx += f
     }
 

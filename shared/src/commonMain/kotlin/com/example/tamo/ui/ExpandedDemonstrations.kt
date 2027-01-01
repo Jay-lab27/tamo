@@ -62,15 +62,22 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             val handY=if(wall)1.35f else .07f;val handZ=if(wall).46f else .52f
             return rig(hips,hips+axis*.51f,listOf(V3(-.32f,handY,handZ),V3(.32f,handY,handZ)),listOf(foot-X*.15f,foot+X*.15f),listOf(foot-X*.15f+axis*.45f,foot+X*.15f+axis*.45f))}
         "Bodyweight split squat"->{val b=base("Dumbbell Bulgarian split squat",p)
-            return rig(b.hips,b.shoulders,b.hands,listOf(V3(-.16f,.07f,.30f),V3(.16f,.07f,-.48f))).copy(footPitch=listOf(0f,.70f*p))}
+            val hands=listOf(b.shoulders+V3(-.255f,-.56f,.015f),b.shoulders+V3(.255f,-.56f,.015f))
+            val elbows=listOf(b.shoulders+V3(-.262f,-.29f,-.025f),b.shoulders+V3(.262f,-.29f,-.025f))
+            return rig(b.hips,b.shoulders,hands,listOf(V3(-.16f,.07f,.30f),V3(.16f,.07f,-.48f)),elbows=elbows).copy(footPitch=listOf(0f,.70f*p))}
         "Single-leg glute bridge"->{val b=base("Glute bridge",p);val lifted=b.hips+V3(.15f,.64f,-.50f)
             return rig(b.hips,b.shoulders,b.hands,listOf(b.feet[0],lifted),listOf(b.knees[0],b.hips+V3(.15f,.43f,-.10f)),b.elbows).copy(head=b.head)}
         "Single-arm cable lateral raise"->{val b=base("Dumbbell lateral raise",p);return b.withHands(listOf(b.hands[0],V3(.34f,.86f,.04f)))}
-        "Hip hinge drill"->{val b=base("Romanian deadlift",p);return b.withHands(listOf(b.hips+V3(-.22f,-.04f,.10f),b.hips+V3(.22f,-.04f,.10f)))}
-        "Incline dumbbell chest fly"->{val b=base("Incline dumbbell press",0f);val a=1.35f*p
+        "Hip hinge drill"->{
+            val b=base("Romanian deadlift",p)
+            val hands=listOf(b.hips+V3(-.22f,-.02f,.08f),b.hips+V3(.22f,-.02f,.08f))
+            val elbows=listOf(b.shoulders+V3(-.33f,-.25f,-.08f),b.shoulders+V3(.33f,-.25f,-.08f))
+            return rig(b.hips,b.shoulders,hands,b.feet,b.knees,elbows)
+        }
+        "Incline dumbbell chest fly"->{val b=base("Incline dumbbell press",0f);val a=-.125f+1.38f*p
             val arcZ=b.shoulders.z-.18f
-            val elbows=listOf(-1f,1f).map{side->V3(side*(.25f+.28f*sin(a)),b.shoulders.y+.28f*cos(a)-.04f,arcZ-.04f)}
-            return rig(b.hips,b.shoulders,listOf(-1f,1f).map{side->V3(side*(.25f+.51f*sin(a)),b.shoulders.y+.51f*cos(a),arcZ)},b.feet,b.knees,elbows=elbows)}
+            val elbows=listOf(-1f,1f).map{side->V3(side*(.25f+.29f*sin(a)),b.shoulders.y+.29f*cos(a)-.05f,arcZ-.04f)}
+            return rig(b.hips,b.shoulders,listOf(-1f,1f).map{side->V3(side*(.25f+.555f*sin(a)),b.shoulders.y+.555f*cos(a),arcZ)},b.feet,b.knees,elbows=elbows)}
         "Close-grip lat pulldown"->{
             val h=V3(0f,.57f,0f);val c=h+Y*.51f
             val hands=listOf(-1f,1f).map{side->V3(side*.11f,1.64f-.56f*p,.14f)}
@@ -81,7 +88,7 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             val h=V3(0f,.48f,-.22f);val tilt=.6109f;val c=h+V3(0f,sin(tilt),cos(tilt))*.51f
             val hands=listOf(-1f,1f).map{side->c+V3(side*.31f,-.52f+.28f*p,.03f-.17f*p)}
             val elbows=listOf(-1f,1f).map{side->c+V3(side*.31f,-.24f+.26f*p,-.04f-.18f*p)}
-            return rig(h,c,hands,listOf(V3(-.24f,.07f,-.66f),V3(.24f,.07f,-.66f)),listOf(V3(-.22f,.33f,-.38f),V3(.22f,.33f,-.38f)),elbows)
+            return rig(h,c,hands,listOf(V3(-.24f,.07f,-.96f),V3(.24f,.07f,-.96f)),listOf(V3(-.21f,.20f,-.54f),V3(.21f,.20f,-.54f)),elbows).copy(footPitch=listOf(.58f,.58f))
         }
         "Seated machine shoulder press"->{
             val h=V3(0f,.57f,0f);val c=h+Y*.51f
@@ -110,12 +117,14 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             rig(h,c,hands,feet,elbows=elbows)
         }
         Movement.JumpingJack->{
-            val stance=.15f+.26f*p;val hop=.08f*sin(PI.toFloat()*p)
-            val h=V3(0f,.94f+hop-.03f*p,0f);val c=h+Y*.51f
-            val angle=-1.35f+2.80f*p
-            val hands=listOf(-1f,1f).map{side->c+V3(side*(.25f+.56f*cos(angle)),.56f*sin(angle),.04f)}
-            val knees=listOf(V3(-stance*.85f,.51f+hop,.06f),V3(stance*.85f,.51f+hop,.06f))
-            rig(h,c,hands,listOf(V3(-stance,.07f+hop,.04f),V3(stance,.07f+hop,.04f)),knees)
+            val stance=.15f+.21f*p;val hop=.08f*sin(PI.toFloat()*p)
+            val h=V3(0f,.94f+hop-.02f*p,0f);val c=h+Y*.51f
+            val angle=-1.48f+3.18f*p;val elAngle=angle+.06f*(1f-p)-.32f*p
+            val hands=listOf(-1f,1f).map{side->c+V3(side*(.25f+.545f*cos(angle)),.545f*sin(angle),.04f)}
+            val elbows=listOf(-1f,1f).map{side->c+V3(side*(.25f+.295f*cos(elAngle)),.295f*sin(elAngle),.01f)}
+            val kneeX=(.15f+stance)*.5f
+            val knees=listOf(V3(-kneeX,.51f+hop,.10f),V3(kneeX,.51f+hop,.10f))
+            rig(h,c,hands,listOf(V3(-stance,.07f+hop,.04f),V3(stance,.07f+hop,.04f)),knees,elbows)
         }
         Movement.MountainClimber->{
             val wL=if(p<.5f)sin(p*2*PI.toFloat()).pow(2) else 0f
@@ -132,25 +141,26 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             val b=base("Dead hang",0f);val a=1.54f*p
             val up=Y*.095f;val bh=b.hips+up;val bc=b.shoulders+up
             val knees=listOf(-1f,1f).map{side->bh+V3(side*.15f,-.45f*cos(a),.45f*sin(a))}
-            val feet=knees.map{it+V3(0f,-.4498f*cos(a+.06f*p),.4498f*sin(a+.06f*p))}
+            val feet=knees.map{it+V3(0f,-.4498f*cos(a-.06f*p),.4498f*sin(a-.06f*p))}
             rig(bh,bc,b.hands.map{it+up},feet,knees,b.elbows.map{it+up})
         } else {
             val h=V3(0f,.16f,-.05f);val c=h+V3(0f,.02f,sqrt(.51f*.51f-.02f*.02f));val a=.08f+1.40f*p
             val knees=listOf(-1f,1f).map{side->h+V3(side*.15f,.45f*sin(a),-.45f*cos(a))}
-            val feet=knees.map{it+V3(0f,.4498f*sin(a+.06f),-.4498f*cos(a+.06f))}
+            val feet=knees.map{it+V3(0f,.4498f*sin(a-.06f),-.4498f*cos(a-.06f))}
             val hands=listOf(V3(-.32f,.085f,-.02f),V3(.32f,.085f,-.02f));val elbows=listOf(V3(-.30f,.11f,.25f),V3(.30f,.11f,.25f))
             rig(h,c,hands,feet,knees,elbows).copy(head=V3(0f,.14f,c.z+.24f))
         }
         Movement.BicycleCrunch->{
-            val cyc=sin(2f*PI.toFloat()*p);val h=V3(0f,.16f,-.05f);val tw=.34f*cyc
-            val c=h+V3(.06f*cyc,.28f,sqrt(.51f*.51f-.28f*.28f-(.06f*cyc).pow(2)))
+            val cyc=sin(2f*PI.toFloat()*p);val h=V3(0f,.16f,-.05f);val tw=.44f*cyc
+            val c=h+V3(.075f*cyc,.28f,sqrt(.51f*.51f-.28f*.28f-(.075f*cyc).pow(2)))
             val right=V3(cos(tw),0f,-sin(tw))
             val hands=listOf(c-right*.21f+V3(0f,.21f,-.02f),c+right*.21f+V3(0f,.21f,-.02f))
             val elbows=listOf(c-right*.44f+V3(0f,.12f,.02f),c+right*.44f+V3(0f,.12f,.02f))
-            val aL=1.05f-.62f*(-cyc).coerceAtLeast(0f)+.48f*cyc.coerceAtLeast(0f)
-            val aR=1.05f-.62f*(cyc).coerceAtLeast(0f)+.48f*(-cyc).coerceAtLeast(0f)
+            val aL=.96f-.70f*(-cyc).coerceAtLeast(0f)+.68f*cyc.coerceAtLeast(0f)
+            val aR=.96f-.70f*(cyc).coerceAtLeast(0f)+.68f*(-cyc).coerceAtLeast(0f)
             val kL=h+V3(-.15f,.45f*sin(aL),-.45f*cos(aL));val kR=h+V3(.15f,.45f*sin(aR),-.45f*cos(aR))
-            val sL=.15f+.18f*(-cyc).coerceAtLeast(0f);val sR=.15f+.18f*(cyc).coerceAtLeast(0f)
+            val sL=.04f+.18f*(-cyc).coerceAtLeast(0f)-.22f*cyc.coerceAtLeast(0f)
+            val sR=.04f+.18f*(cyc).coerceAtLeast(0f)-.22f*(-cyc).coerceAtLeast(0f)
             val fL=kL+V3(0f,.4498f*sin(sL),-.4498f*cos(sL));val fR=kR+V3(0f,.4498f*sin(sR),-.4498f*cos(sR))
             rig(h,c,hands,listOf(fL,fR),listOf(kL,kR),elbows,right=right).copy(head=c+(c-h).unit()*.24f)
         }
@@ -176,28 +186,29 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             val chest = hips + V3(0f,.51f,.055f*depth).unit() * .51f
             val lead = V3(-.15f,.07f + .092f*sin(PI.toFloat()*stride).pow(2),.04f + .65f*plant)
             val support = V3(.15f,.07f,.04f)
-            val hands = listOf(-1f,1f).map { side -> hips + V3(side*.23f,.08f,.05f) }
-            rig(hips,chest,hands,listOf(lead,support)).copy(footPitch = listOf(0f,.72f*depth))
+            val hands = listOf(-1f,1f).map { side -> hips + V3(side*.22f,.06f,.04f) }
+            val elbows = listOf(-1f,1f).map { side -> chest + V3(side*.30f,-.26f,-.10f) }
+            rig(hips,chest,hands,listOf(lead,support),elbows=elbows).copy(footPitch = listOf(0f,.72f*depth))
         }
         Movement.Burpee -> burpeePose(p)
         Movement.ArnoldPress->{
-            val startY=.29f-sqrt(.30f*.30f-.08f*.08f-.22f*.22f)
+            val startY=.02f
             val rot=smoothStep((p/.7f).coerceAtMost(1f))
-            val hands=listOf(-1f,1f).map{side->chest+V3(side*(.205f+.175f*rot-.07f*p),startY+(.583f-startY)*p,.25f*(1-rot))}
-            val elbows=listOf(-1f,1f).map{side->chest+V3(side*(.22f+.17f*rot),-.10f+.39f*p,.14f*(1-rot))}
+            val hands=listOf(-1f,1f).map{side->chest+V3(side*(.19f+.19f*rot-.07f*p),startY+(.583f-startY)*p,.25f*(1-rot))}
+            val elbows=listOf(-1f,1f).map{side->chest+V3(side*(.21f+.18f*rot),-.22f+.51f*p,.19f*(1-rot))}
             rig(hips,chest,hands,standing.feet,elbows=elbows)
         }
         Movement.Thruster->{
             val q=smoothStep(p);val drive=smoothStep(((p-.32f)/.68f).coerceAtLeast(0f))
             val h=V3(0f,.52f+.42f*q,-.20f*(1-q));val c=V3(0f,1.02f+.43f*q,.07f*(1-q))
-            val hands=listOf(-1f,1f).map{side->c+V3(side*(.25f+.05f*drive),.12f+.463f*drive,.14f*(1-drive))}
-            val elbows=listOf(-1f,1f).map{side->c+V3(side*(.26f+.04f*drive),-.14f+.42f*drive,.20f*(1-drive))}
+            val hands=listOf(-1f,1f).map{side->c+V3(side*(.29f+.02f*drive),.08f+.503f*drive,.19f*(1-drive))}
+            val elbows=listOf(-1f,1f).map{side->c+V3(side*(.28f+.03f*drive),-.17f+.46f*drive,.24f*(1-drive))}
             rig(h,c,hands,listOf(V3(-.18f,.07f,.04f),V3(.18f,.07f,.04f)),listOf(V3(-.18f,.49f,.28f-.23f*q),V3(.18f,.49f,.28f-.23f*q)),elbows)
         }
         Movement.BandPullApart->{
-            val a=.25f+1.10f*p
-            val hands=listOf(-1f,1f).map{side->chest+V3(side*(.14f+.56f*sin(a)),-.02f,.05f+.56f*cos(a))}
-            val elbows=listOf(-1f,1f).map{side->chest+V3(side*(.20f+.31f*sin(a)),-.04f,.02f+.31f*cos(a))}
+            val a=-.10f+1.38f*p
+            val hands=listOf(-1f,1f).map{side->chest+V3(side*(.25f+.565f*sin(a)),-.10f,.565f*cos(a))}
+            val elbows=listOf(-1f,1f).map{side->chest+V3(side*(.25f+.31f*sin(a)-.04f*cos(a)),-.14f,.31f*cos(a)-.05f)}
             rig(hips,chest,hands,standing.feet,elbows=elbows)
         }
         Movement.HackSquat->{
@@ -224,14 +235,15 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             rig(h,c,listOf(c+V3(-.25f,.05f,.57f),c+V3(.25f,.05f,.57f)),listOf(V3(-.15f,.20f,-.94f),V3(.15f,.20f,-.94f)))}
         Movement.WallSit->{val h=V3(0f,.51f,-.235f);rig(h,h+Y*.51f,listOf(V3(-.24f,.59f,.18f),V3(.24f,.59f,.18f)),listOf(V3(-.18f,.07f,.23f),V3(.18f,.07f,.23f)),listOf(V3(-.15f,.51f,.215f),V3(.15f,.51f,.215f)))}
         Movement.SlidingCurl->{val shoulders=V3(0f,.17f,.52f);val h=shoulders+V3(0f,.20f,-sqrt(.51f*.51f-.20f*.20f));val z=-.54f-.22f*p
-            rig(h,shoulders,listOf(V3(-.36f,.085f,.17f),V3(.36f,.085f,.17f)),listOf(V3(-.17f,.07f,z),V3(.17f,.07f,z)),listOf(V3(-.17f,.49f,-.30f),V3(.17f,.49f,-.30f)),elbows=listOf(V3(-.36f,.10f,.38f),V3(.36f,.10f,.38f))).copy(head=V3(0f,.152f,.76f))}
-        Movement.StraightPulldown->{val a=-.55f+1.90f*p;rig(hips,chest,listOf(-1f,1f).map{side->chest+V3(side*.25f,-.58f*sin(a),.58f*cos(a))},standing.feet)}
+            rig(h,shoulders,listOf(V3(-.34f,.085f,-.02f),V3(.34f,.085f,-.02f)),listOf(V3(-.17f,.07f,z),V3(.17f,.07f,z)),listOf(V3(-.17f,.49f,-.30f),V3(.17f,.49f,-.30f)),elbows=listOf(V3(-.31f,.095f,.25f),V3(.31f,.095f,.25f))).copy(head=V3(0f,.152f,.76f))}
+        Movement.StraightPulldown->{val c=hips+V3(0f,.495f,.122f);val a=-.50f+1.62f*p;rig(hips,c,listOf(-1f,1f).map{side->c+V3(side*.25f,-.58f*sin(a),.58f*cos(a))},standing.feet)}
         Movement.ReversePecDeck->{val h=V3(0f,.57f,0f);val c=h+Y*.51f;val a=1.48f*p
             rig(h,c,listOf(-1f,1f).map{side->c+V3(side*(.25f+.57f*sin(a)),0f,.57f*cos(a))},listOf(V3(-.18f,.07f,.35f),V3(.18f,.07f,.35f)),listOf(V3(-.16f,.51f,.38f),V3(.16f,.51f,.38f)))}
         Movement.Carry->{val a=2*PI.toFloat()*p;val feet=listOf(-1f,1f).map{side->val swing=(sin(a)*side).coerceAtLeast(0f).pow(2)
                 V3(side*.18f,.07f+(if(e.name=="March in place").18f else .065f)*swing,.04f+.12f*sin(2*a)*swing)}
-            val hands=if(e.name=="Farmer's carry")listOf(V3(-.35f,.87f,.04f),V3(.35f,.87f,.04f)) else listOf(-1f,1f).map{side->chest+V3(side*.30f,-.52f,.18f*sin(a)*-side)}
-            rig(hips,chest,hands,feet)}
+            val hands=if(e.name=="Farmer's carry")listOf(V3(-.275f,.89f,.02f),V3(.275f,.89f,.02f)) else listOf(-1f,1f).map{side->chest+V3(side*.26f,-.46f,.08f+.20f*sin(a)*-side)}
+            val elbows=if(e.name=="Farmer's carry")listOf(chest+V3(-.272f,-.29f,-.025f),chest+V3(.272f,-.29f,-.025f)) else listOf(-1f,1f).map{side->chest+V3(side*.27f,-.27f,-.08f+.10f*sin(a)*-side)}
+            rig(hips,chest,hands,feet,elbows=elbows)}
         Movement.ArmCircle->{val a=2*PI.toFloat()*p;rig(hips,chest,listOf(-1f,1f).map{side->chest+V3(side*.81f,.18f*cos(a),.18f*sin(a))},standing.feet)}
         Movement.WallSlide -> {
             val a = -.55f + 1.48f * p
@@ -241,10 +253,10 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
         }
         Movement.AnkleRock,Movement.CalfStretch->{val stretch=entry.guide.movement==Movement.CalfStretch;val h=V3(0f,if(stretch).74f else .85f-.03f*p,if(stretch).10f else -.06f+.16f*p);val c=h+V3(0f,if(stretch).49f else .51f,if(stretch).14f else 0f)
             val hands=if(stretch)listOf(V3(-.25f,1.30f,.65f),V3(.25f,1.30f,.65f)) else listOf(h+V3(-.24f,.10f,.05f),h+V3(.24f,.10f,.05f))
-            val kFront=V3(-.15f,.50f-.04f*p,.36f+.15f*p);val kBack=V3(.15f,.51f,-.30f+.12f*p)
+            val kFront=V3(-.15f,.50f-.04f*p,.36f+.15f*p);val kBack=V3(.15f,.46f,-.13f+.12f*p)
             rig(h,c,hands,listOf(V3(-.15f,.07f,.35f),V3(.15f,.07f,if(stretch)-.50f else -.36f)),if(stretch)null else listOf(kFront,kBack))}
         Movement.HipFlexorStretch->{val h=V3(0f,.50f,-.05f);rig(h,h+Y*.51f,listOf(V3(-.18f,.56f,.30f),V3(-.10f,.56f,.34f)),listOf(V3(-.15f,.07f,.40f),V3(.15f,.07f,-.60f)),listOf(V3(-.15f,.50f,.39f),V3(.15f,.06f,-.15f)))}
-        Movement.ChestStretch->{val ch=hips+Y*.51f+Z*.14f;val elbows=listOf(V3(-.54f,1.43f,0f),ch+V3(.32f,-.26f,-.04f));rig(hips+Z*.14f,ch,listOf(V3(-.54f,1.72f,0f),ch+V3(.32f,-.55f,0f)),listOf(V3(-.15f,.07f,.22f),V3(.15f,.07f,0f)),elbows=elbows)}
+        Movement.ChestStretch->{val ch=hips+Y*.51f+Z*.14f;val elbows=listOf(V3(-.54f,1.43f,0f),ch+V3(.265f,-.28f,-.03f));rig(hips+Z*.14f,ch,listOf(V3(-.54f,1.72f,0f),ch+V3(.26f,-.56f,.015f)),listOf(V3(-.15f,.07f,.22f),V3(.15f,.07f,0f)),elbows=elbows)}
         Movement.FloorPress->{val h=V3(0f,.137f,-.22f);val c=h+V3(0f,.01f,sqrt(.51f*.51f-.01f*.01f))
             val dx=sqrt(.30f*.30f-(c.y-.055f).pow(2)-.02f*.02f)
             val elbows=listOf(-1f,1f).map{side->V3(side*(.25f+dx),.055f,c.z+.02f)}
@@ -259,33 +271,40 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             val knee=hips+V3(-.15f,-.45f*cos(a),.45f*sin(a))
             val foot=knee+V3(0f,-.45f*cos(shin),.45f*sin(shin))
             val reach=smoothStep((p-.4f)/.6f)
-            val hands=listOf(-1f,1f).mapIndexed{i,side->standing.hands[i]*(1-reach)+(knee+V3(side*.08f,-.05f,.04f))*reach}
-            rig(hips,chest,hands,listOf(foot,V3(.15f,.07f,.04f)),listOf(knee,hips+V3(.15f,-.45f*cos(neutral+bend),.45f*sin(neutral+bend))))}
+            val startHands=listOf(chest+V3(-.255f,-.56f,.02f),chest+V3(.255f,-.56f,.02f))
+            val hands=listOf(-1f,1f).mapIndexed{i,side->startHands[i]*(1-reach)+(knee+V3(side*.08f,-.05f,.04f))*reach}
+            val elbows=listOf(-1f,1f).map{side->val hang=chest+V3(side*.262f,-.29f,-.025f);val hug=chest+V3(side*.28f,-.22f,.18f);hang*(1-reach)+hug*reach}
+            rig(hips,chest,hands,listOf(foot,V3(.15f,.07f,.04f)),listOf(knee,hips+V3(.15f,-.45f*cos(neutral+bend),.45f*sin(neutral+bend))),elbows)}
         Movement.LegSwing->{val a=-.35f+1.15f*p
-            rig(hips,chest,listOf(standing.hands[0],V3(.68f,1.25f,0f)),listOf(hips+V3(-.15f,-.87f*cos(a),.87f*sin(a)),V3(.15f,.07f,.04f)))}
+            val elbows=listOf(chest+V3(-.265f,-.29f,-.025f),V3(.46f,1.34f,-.04f))
+            rig(hips,chest,listOf(V3(-.26f,.89f,.02f),V3(.68f,1.38f,0f)),listOf(hips+V3(-.15f,-.87f*cos(a),.87f*sin(a)),V3(.15f,.07f,.04f)),elbows=elbows)}
         Movement.CatCow -> {
             val b=base("Bird dog",0f)
             val round=2f*p-1f
-            val pelvicRock=.085f*round
+            val pelvicRock=.065f*round
             val kneeCenter=(b.knees[0]+b.knees[1])*.5f
             val hips=kneeCenter+V3(0f,.45f*cos(pelvicRock),.45f*sin(pelvicRock))
-            val c=V3(0f,.59f+.027f*round,b.shoulders.z-.010f*round)
+            val c=V3(0f,.555f+.014f*round,b.shoulders.z-.010f*round)
             val body=rig(hips,c,b.hands,b.feet,b.knees,b.elbows)
-            return body.copy(spineCurve=-.18f*round,pelvisPitch=-.28f*round,headPitch=.55f*round)
+            val curve=if(round>=0f)-.135f*round else -.110f*round
+            val head=if(round>=0f).42f*round else .34f*round
+            val pelvis=if(round>=0f)-.26f*round else -.24f*round
+            return body.copy(spineCurve=curve,pelvisPitch=pelvis,headPitch=head)
         }
         Movement.LateralLunge->{val h=V3(-.20f*p,.83f-.162f*p,0f);val a=.25f*p;val c=h+V3(0f,cos(a),sin(a))*.51f
-            rig(h,c,listOf(c+V3(-.13f,-.12f,.34f),c+V3(.13f,-.12f,.34f)),listOf(V3(-.62f,.07f,.04f),V3(.62f,.07f,.04f)),listOf(V3(-.62f,.50f,.14f),V3(.50f,.42f,.10f)))}
+            rig(h,c,listOf(c+V3(-.13f,-.12f,.34f),c+V3(.13f,-.12f,.34f)),listOf(V3(-.62f,.07f,.04f),V3(.62f,.07f,.04f)),listOf(V3(-.52f,.50f,.34f),V3(.50f,.42f,.10f)))}
         Movement.SingleCalf->{val ankle=calfFootRig(false,p,-1f).ankle;val lift=ankle.y-.07f;val h=hips+Y*lift;val c=h+Y*.51f
             val knee=h+V3(.15f,-.42f,-sqrt(.45f*.45f-.42f*.42f))
-            rig(h,c,listOf(V3(-.34f,.86f+lift,.04f),V3(.68f,1.25f,0f)),listOf(ankle,knee+V3(0f,.20f,-sqrt(.45f*.45f-.20f*.20f))),listOf(h-X*.15f-Y*.45f,knee))}
+            val elbows=listOf(c+V3(-.265f,-.29f,-.025f),V3(.46f,1.32f,-.04f))
+            rig(h,c,listOf(V3(-.26f,.89f+lift,.02f),V3(.68f,1.38f,0f)),listOf(ankle,knee+V3(0f,.20f,-sqrt(.45f*.45f-.20f*.20f))),listOf(h+V3(-.15f,-.43f,.12f),knee),elbows)}
         Movement.QuadStretch->{val knee=hips+V3(.15f,-.45f,0f);val ankle=knee+V3(0f,.42f,-sqrt(.45f*.45f-.42f*.42f))
-            rig(hips,chest,listOf(V3(-.68f,1.25f,0f),ankle),listOf(V3(-.15f,.07f,.04f),ankle),listOf(hips-X*.15f-Y*.45f,knee))}
+            rig(hips,chest,listOf(V3(-.68f,1.38f,0f),ankle),listOf(V3(-.15f,.07f,.04f),ankle),listOf(hips+V3(-.15f,-.43f,.10f),knee))}
         Movement.HamstringStretch->{val h=V3(0f,.138f,-.05f);val c=h+V3(0f,.60f,-.80f)*.51f
             rig(h,c,listOf(V3(-.16f,.16f,-.83f),V3(.16f,.16f,-.83f)),listOf(V3(-.15f,.083f,-.94f),V3(.15f,.083f,-.94f)),listOf(V3(-.15f,.18f,-.49f),V3(.15f,.18f,-.49f)))}
         Movement.HipAbduction,Movement.HipAdduction->{
-            val spread=if(entry.guide.movement==Movement.HipAbduction).06f+.34f*p else .40f-.34f*p
+            val spread=if(entry.guide.movement==Movement.HipAbduction).02f+.44f*p else .46f-.44f*p
             val h=V3(0f,.57f,0f);val c=h+Y*.51f
-            val knees=listOf(-1f,1f).map{side->h+V3(side*(.15f+spread*.65f),-.05f,.42f)}
+            val knees=listOf(-1f,1f).map{side->h+V3(side*(.15f+spread*.66f),-.05f,.42f)}
             val feet=knees.map{it+V3(0f,-.44f,.06f)}
             val hands=listOf(V3(-.30f,.63f,.06f),V3(.30f,.63f,.06f))
             rig(h,c,hands,feet,knees)
@@ -316,11 +335,11 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
         }
         Movement.LateralBandWalk->{
             val s=smoothStep((p/.55f).coerceAtMost(1f));val trail=smoothStep(((p-.45f)/.55f).coerceAtLeast(0f))
-            val xLead=-.16f-.24f*s;val xTrail=.16f-.22f*trail
-            val h=V3(-.11f*(s+trail),.85f-.02f*sin(PI.toFloat()*p),-.06f);val c=h+V3(0f,.49f,.13f).unit()*.51f
+            val xLead=-.15f-.34f*s;val xTrail=.15f-.26f*trail
+            val h=V3(-.15f*(s+trail),.85f-.02f*sin(PI.toFloat()*p),-.06f);val c=h+V3(0f,.49f,.13f).unit()*.51f
             val fL=V3(xLead,.07f+.045f*sin(PI.toFloat()*((p/.55f).coerceIn(0f,1f))),.04f)
             val fR=V3(xTrail,.07f+.045f*sin(PI.toFloat()*(((p-.45f)/.55f).coerceIn(0f,1f))),.04f)
-            val knees=listOf(V3(xLead*.95f,.51f,.21f),V3(xTrail*.95f,.51f,.21f))
+            val knees=listOf(V3((h.x-.15f+xLead)*.5f,.51f,.21f),V3((h.x+.15f+xTrail)*.5f,.51f,.21f))
             val hands=listOf(c+V3(-.07f,-.16f,.29f),c+V3(.07f,-.16f,.29f))
             rig(h,c,hands,listOf(fL,fR),knees)
         }
@@ -328,8 +347,9 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             val h=V3(0f,.81f,-.18f);val a=-.55f+1.26f*p
             val c=h+V3(0f,sin(a),cos(a))*.51f
             val fDir=V3(0f,-.56f,-.60f).unit()
+            val legAnt=fDir.cross(X).unit()
             val feet=listOf(-1f,1f).map{side->h+V3(side*.14f,0f,0f)+fDir*.88f}
-            val knees=listOf(-1f,1f).map{side->h+V3(side*.14f,0f,0f)+fDir*.44f}
+            val knees=listOf(-1f,1f).map{side->h+V3(side*.14f,0f,0f)+fDir*.44f+legAnt*.03f}
             val right=X;val up=(c-h).unit();val front=right.cross(up).unit()
             val hands=listOf(c-right*.08f-up*.10f+front*.11f,c+right*.08f-up*.10f+front*.11f)
             val elbows=listOf(c-right*.23f-up*.22f+front*.05f,c+right*.23f-up*.22f+front*.05f)
@@ -347,9 +367,10 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             val incline=.42f-.33f*q
             val c=h+V3(0f,incline,sqrt(1f-incline*incline))*.51f
             val hands=listOf(-1f,1f).map{V3(it*.12f,.125f,.09f+.896f*q)}
+            val elbows=listOf(-1f,1f).mapIndexed{i,side->val sh=c+X*(side*.25f);(sh+hands[i])*.5f+V3(side*.02f,.02f,-.02f)}
             val knees=listOf(V3(-.15f,.085f,-.45f),V3(.15f,.085f,-.45f))
             val feet=knees.map{it+V3(0f,-.015f,-.442f)}
-            rig(h,c,hands,feet,knees)
+            rig(h,c,hands,feet,knees,elbows)
         }
         Movement.PallofPress->{
             val h=V3(0f,.88f,0f);val c=h+V3(0f,.505f,.06f)
@@ -385,10 +406,11 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             val tilt=1.02f*(1-hipDrive)
             val c=h+V3(0f,cos(tilt),sin(tilt))*.51f
             val swing=-.38f+1.92f*q
-            val handMid=c+V3(0f,-.578f*cos(swing),.578f*sin(swing))
+            val handMid=c+V3(0f,-.548f*cos(swing),.548f*sin(swing))
             val hands=listOf(handMid-X*.05f,handMid+X*.05f)
+            val elbows=listOf(-1f,1f).mapIndexed{i,side->val sh=c+X*(side*.25f);(sh+hands[i])*.5f+V3(side*.02f,-.02f,-.03f)}
             val knees=listOf(V3(-.29f,.49f,.09f-.04f*q),V3(.29f,.49f,.09f-.04f*q))
-            rig(h,c,hands,listOf(V3(-.28f,.07f,.04f),V3(.28f,.07f,.04f)),knees)
+            rig(h,c,hands,listOf(V3(-.28f,.07f,.04f),V3(.28f,.07f,.04f)),knees,elbows)
         }
         Movement.JumpRope->{
             val cyc=sin(2f*PI.toFloat()*p);val cosC=cos(2f*PI.toFloat()*p)
@@ -409,8 +431,8 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             val kR=h+V3(.15f,-.43f+.42f*phaseR,.06f+.30f*phaseR)
             val fL=kL+V3(0f,-.44f,.04f*(1-phaseL)-.05f*phaseL)
             val fR=kR+V3(0f,-.44f,.04f*(1-phaseR)-.05f*phaseR)
-            val elbows=listOf(c+V3(-.28f,-.24f,-.08f+.20f*phaseR),c+V3(.28f,-.24f,-.08f+.20f*phaseL))
-            val hands=listOf(elbows[0]+V3(0f,.10f+.12f*phaseR,.25f),elbows[1]+V3(0f,.10f+.12f*phaseL,.25f))
+            val elbows=listOf(c+V3(-.28f,-.23f-.02f*phaseR,-.16f+.30f*phaseR),c+V3(.28f,-.23f-.02f*phaseL,-.16f+.30f*phaseL))
+            val hands=listOf(elbows[0]+V3(0f,-.06f+.21f*phaseR,.27f-.03f*phaseR),elbows[1]+V3(0f,-.06f+.21f*phaseL,.27f-.03f*phaseL))
             rig(h,c,hands,listOf(fL,fR),listOf(kL,kR),elbows)
         }
         else->null
@@ -449,8 +471,9 @@ private fun walkingLungePose(phase: Float): BodyPose {
         if (i == lead) V3(x,.07f+.105f*sin(PI.toFloat()*step),WalkingLungeStride*(2f*plant-.5f)-shift)
         else V3(x,.07f,WalkingLungeStride*.5f-shift)
     }
-    val hands = listOf(-1f,1f).map { side -> chest+V3(side*.34f,-.55f,0f) }
-    return rig(hips,chest,hands,feet).copy(footPitch=(0..1).map { if(it==lead) 0f else .75f*lower })
+    val hands = listOf(-1f,1f).map { side -> chest+V3(side*.275f,-.56f,.015f) }
+    val elbows = listOf(-1f,1f).map { side -> chest+V3(side*.272f,-.29f,-.025f) }
+    return rig(hips,chest,hands,feet,elbows=elbows).copy(footPitch=(0..1).map { if(it==lead) 0f else .75f*lower })
 }
 
 internal fun machineShoulderPivot(side: Float) = V3(side*.40f,1.49f,-.38f)
@@ -461,31 +484,39 @@ internal fun machineShoulderLever(side: Float, position: Float): V3 {
 }
 
 private fun burpeePose(position: Float): BodyPose {
-    // Repetition position runs back through the same supported sequence on the return.
+    // Athletic burpee sequence: upright stand -> squat hand-plant -> hip-cleared sagittal step-back -> crisp plank/push-up dip.
     val t=position.coerceIn(0f,1f)
     fun ramp(from: Float,to: Float) = ((t-from)/(to-from)).coerceIn(0f,1f)
     fun blend(a:V3,b:V3,k:Float)=a*(1-k)+b*k
-    val crouch=ramp(0f,.52f)
-    val extend=ramp(.44f,.96f)
-    val press=smoothStep((t-.90f)/.10f)
-    val hips=blend(blend(V3(0f,.94f,0f),V3(0f,.455f,-.18f),crouch), V3(0f,.36f-.025f*press,.052f),extend)
-    val chest=blend(blend(V3(0f,1.45f,.02f),V3(0f,.63f,.295f),crouch), V3(0f,.51f-.12f*press,.40f),extend)
-    val hands=listOf(-1f,1f).map{side->blend(V3(side*.32f,.88f,.04f),V3(side*.27f,.07f,.49f),crouch)}
-    val steps=(0..1).map { i -> ((t-(if(i==0).28f else .36f))/.62f).coerceIn(0f,1f) }
-    val stepCurves=steps
-    val feet=stepCurves.mapIndexed { i, sc ->
+    val crouch=ramp(0f,.56f)
+    val extend=ramp(.48f,.95f)
+    val press=smoothStep(ramp(.86f,1f))
+    val steps=listOf(ramp(.26f,.82f),ramp(.33f,.89f))
+    val midStep=sin(PI.toFloat()*((steps[0]+steps[1])*.5f)).pow(2)
+    val hipsBase=blend(blend(V3(0f,.94f,0f),V3(0f,.52f,-.15f),crouch), V3(0f,.41f-.04f*press,-.04f),extend)
+    val hips=hipsBase+Y*(.19f*midStep)
+    // Parameterize chest by torso angle so chest-to-hip length stays exact 0.51m (zero head velocity spike) and hands stay planted.
+    val theta=(.04f*(1f-crouch)+1.30f*crouch)*(1f-extend)+(1.12f+.26f*press)*extend+.44f*midStep
+    val chest=hips+V3(0f,.51f*cos(theta),.51f*sin(theta))
+    val hands=listOf(-1f,1f).map{side->blend(V3(side*.26f,.89f,.02f),V3(side*.27f,.07f,.45f),crouch)}
+    val feet=steps.mapIndexed { i, sc ->
         val x=if(i==0)-.16f else .16f
-        V3(x,.07f+.105f*sin(PI.toFloat()*steps[i]),.035f-.825f*sc)
+        V3(x,.07f+.12f*sin(PI.toFloat()*sc).pow(2),.035f-.905f*sc)
     }
-    val kneeGuides=stepCurves.mapIndexed { index, sc ->
+    val kneeGuides=steps.mapIndexed { index, sc ->
         val side=if(index==0)-1f else 1f
         val socket=hips+X*(side*.15f)
         val leg=(feet[index]-socket).unit()
         val sagittal=leg.cross(X).unit()
         val outward=sagittal.cross(leg).unit()*side
-        // Follow one continuous knee plane as the leg passes the hip.
-        val turn=PI.toFloat()*sc
-        socket+sagittal*cos(turn)+outward*sin(turn)
+        val turn=.16f*sin(PI.toFloat()*sc).pow(2)
+        socket+(sagittal*cos(turn)+outward*sin(turn))*.45f
     }
-    return rig(hips,chest,hands,feet,knees=kneeGuides).copy(footPitch=stepCurves.map { .92f*it })
+    val elbows=listOf(-1f,1f).map { side ->
+        val standEl=chest+V3(side*.265f,-.29f,-.025f)
+        val crouchEl=chest+V3(side*.29f,-.16f,-.16f)
+        val plankEl=chest+V3(side*(.29f+.06f*press),-.12f+.14f*press,-.14f-.16f*press)
+        blend(blend(standEl,crouchEl,crouch),plankEl,extend)
+    }
+    return rig(hips,chest,hands,feet,knees=kneeGuides,elbows=elbows).copy(footPitch=steps.map { .92f*it })
 }

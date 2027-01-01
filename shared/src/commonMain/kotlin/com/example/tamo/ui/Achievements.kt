@@ -9,6 +9,7 @@ enum class AchievementCategory(val id: String, val label: String, val shortLabel
     Workout("workout", "Workout", "Workout"),
     Strength("strength", "Strength", "Strength"),
     Endurance("endurance", "Endurance", "Endurance"),
+    Hiking("hiking", "Hiking", "Hiking"),
     Walking("walking", "Walking", "Walking"),
     Jogging("jogging", "Jogging", "Jogging"),
     Consistency("consistency", "Consistency", "Streak"),
@@ -124,7 +125,11 @@ data class AchievementComputedMetrics(
     val bestSingleWalkKm: Double = 0.0,
     val bestSingleJogKm: Double = 0.0,
     val walkAndJogKm: Double = 0.0,
-    val maxCardioMinutes: Int = 0
+    val maxCardioMinutes: Int = 0,
+    val validHikingCount: Int = 0,
+    val hikingTotalElevationGainM: Double = 0.0,
+    val hikingMaxAltitudeM: Double = 0.0,
+    val hikingBestSingleKm: Double = 0.0
 )
 
 val AchievementCatalog: List<AchievementDefinition> = listOf(
@@ -768,6 +773,95 @@ val AchievementCatalog: List<AchievementDefinition> = listOf(
         unitLabel = "dawn victory",
         icon = "play",
         hiddenHint = "Carry your Companion's strength until 05:00 in the Folklore survival hunt."
+    ),
+    // K. Hiking & Elevation Achievements
+    AchievementDefinition(
+        id = "hiking_first",
+        title = "First Hike",
+        description = "Complete your first recorded outdoor hike.",
+        category = AchievementCategory.Hiking,
+        rarity = AchievementRarity.Common,
+        xpReward = 25,
+        targetValue = 1,
+        unitLabel = "hike",
+        icon = "move"
+    ),
+    AchievementDefinition(
+        id = "hiking_ele_100",
+        title = "First 100 m Elevation Gain",
+        description = "Climb 100 m of cumulative verified elevation gain across recorded hikes.",
+        category = AchievementCategory.Hiking,
+        rarity = AchievementRarity.Uncommon,
+        xpReward = 50,
+        targetValue = 100,
+        unitLabel = "m",
+        icon = "route"
+    ),
+    AchievementDefinition(
+        id = "hiking_ele_500",
+        title = "500 m Climber",
+        description = "Accumulate 500 m of elevation gain across your hiking logs.",
+        category = AchievementCategory.Hiking,
+        rarity = AchievementRarity.Rare,
+        xpReward = 100,
+        targetValue = 500,
+        unitLabel = "m",
+        icon = "route"
+    ),
+    AchievementDefinition(
+        id = "hiking_ele_1000",
+        title = "1,000 m Climber",
+        description = "Accumulate 1,000 m of vertical climbing on trails and peaks.",
+        category = AchievementCategory.Hiking,
+        rarity = AchievementRarity.Epic,
+        xpReward = 200,
+        targetValue = 1000,
+        unitLabel = "m",
+        icon = "award"
+    ),
+    AchievementDefinition(
+        id = "hiking_5k",
+        title = "5 km Hiker",
+        description = "Finish a single recorded hike of at least 5 km.",
+        category = AchievementCategory.Hiking,
+        rarity = AchievementRarity.Uncommon,
+        xpReward = 50,
+        targetValue = 5,
+        unitLabel = "km",
+        icon = "map"
+    ),
+    AchievementDefinition(
+        id = "hiking_10k",
+        title = "10 km Hiker",
+        description = "Complete a single recorded trail hike of at least 10 km.",
+        category = AchievementCategory.Hiking,
+        rarity = AchievementRarity.Rare,
+        xpReward = 100,
+        targetValue = 10,
+        unitLabel = "km",
+        icon = "map"
+    ),
+    AchievementDefinition(
+        id = "hiking_mountain_explorer",
+        title = "Mountain Explorer",
+        description = "Complete 3+ hikes reaching above 1,000 m altitude or 2,500 m total elevation gain.",
+        category = AchievementCategory.Hiking,
+        rarity = AchievementRarity.Epic,
+        xpReward = 200,
+        targetValue = 2500,
+        unitLabel = "m",
+        icon = "map"
+    ),
+    AchievementDefinition(
+        id = "hiking_elevation_master",
+        title = "Elevation Master",
+        description = "Accumulate 5,000 m of verified elevation gain across your hiking career.",
+        category = AchievementCategory.Hiking,
+        rarity = AchievementRarity.Legendary,
+        xpReward = 400,
+        targetValue = 5000,
+        unitLabel = "m",
+        icon = "award"
     )
 )
 
@@ -922,9 +1016,13 @@ fun PrototypeState.computeAchievementMetrics(now: Long = epochMillis()): Achieve
     var runningCount = 0
     var walkingCount = 0
     var cyclingCount = 0
+    var hikingCount = 0
     var totalKm = 0.0
     var bestWalkKm = 0.0
     var bestJogKm = 0.0
+    var bestHikeKm = 0.0
+    var totalHikeElevationGainM = 0.0
+    var maxHikeAltitudeM = 0.0
     var walkAndJogKm = 0.0
     var maxCardioDurationSec = 0
     var hasYoga5Min = false
@@ -939,7 +1037,7 @@ fun PrototypeState.computeAchievementMetrics(now: Long = epochMillis()): Achieve
         classifyTimestamp(a.timestamp, a.duration)
 
         if (a.duration >= 120) cardioTypes2Min.add(a.type)
-        val km = a.distanceKm() ?: 0.0
+        val km = a.routePoints.takeIf { it.size >= 2 }?.let { routeDistanceKm(it) } ?: (a.distanceKm() ?: 0.0)
         if (a.type == "Walking") {
             if (km >= 0.1 || a.routePoints.size >= 2) walkingCount++
             if (km > bestWalkKm) bestWalkKm = km
@@ -947,6 +1045,15 @@ fun PrototypeState.computeAchievementMetrics(now: Long = epochMillis()): Achieve
         }
         if (a.type == "Jogging") {
             if (km > bestJogKm) bestJogKm = km
+        }
+        if (a.type == "Hiking" && (km >= 0.1 || a.routePoints.size >= 2)) {
+            hikingCount++
+            if (km > bestHikeKm) bestHikeKm = km
+            val hikeStats = computeHikeAnalytics(a)
+            if (hikeStats.hasElevationData) {
+                totalHikeElevationGainM += hikeStats.elevationGainM.coerceAtLeast(0.0)
+                hikeStats.maxAltitudeM?.let { alt -> if (alt > maxHikeAltitudeM) maxHikeAltitudeM = alt }
+            }
         }
         if (a.type == "Running" || a.type == "Jogging") {
             runningCount++
@@ -1145,7 +1252,11 @@ fun PrototypeState.computeAchievementMetrics(now: Long = epochMillis()): Achieve
         bestSingleWalkKm = bestWalkKm,
         bestSingleJogKm = bestJogKm,
         walkAndJogKm = walkAndJogKm,
-        maxCardioMinutes = (maxCardioDurationSec / 60).coerceAtLeast(0)
+        maxCardioMinutes = (maxCardioDurationSec / 60).coerceAtLeast(0),
+        validHikingCount = hikingCount,
+        hikingTotalElevationGainM = totalHikeElevationGainM,
+        hikingMaxAltitudeM = maxHikeAltitudeM,
+        hikingBestSingleKm = bestHikeKm
     )
 }
 
@@ -1169,6 +1280,14 @@ fun isAchievementConditionMet(id: String, m: AchievementComputedMetrics): Boolea
     "jogging_1k" -> m.bestSingleJogKm >= 1.0 - 1e-6
     "jogging_10k_total" -> m.walkAndJogKm >= 10.0 - 1e-6
     "endurance_hour" -> m.maxCardioMinutes >= 60
+    "hiking_first" -> m.validHikingCount >= 1
+    "hiking_ele_100" -> m.hikingTotalElevationGainM >= 100.0 - 1e-6
+    "hiking_ele_500" -> m.hikingTotalElevationGainM >= 500.0 - 1e-6
+    "hiking_ele_1000" -> m.hikingTotalElevationGainM >= 1000.0 - 1e-6
+    "hiking_5k" -> m.hikingBestSingleKm >= 5.0 - 1e-6
+    "hiking_10k" -> m.hikingBestSingleKm >= 10.0 - 1e-6
+    "hiking_mountain_explorer" -> m.validHikingCount >= 3 && (m.hikingMaxAltitudeM >= 1000.0 - 1e-6 || m.hikingTotalElevationGainM >= 2500.0 - 1e-6)
+    "hiking_elevation_master" -> m.hikingTotalElevationGainM >= 5000.0 - 1e-6
     "strength_record_collector" -> m.distinctRecordExercisesCount >= 10
     "strength_consistency" -> m.sessionsWithImprovementCount >= 3
     "strength_heavy_lifter" -> m.bestWorkingLoadKg >= m.heavyLifterTargetKg - 1e-6
@@ -1352,6 +1471,15 @@ fun PrototypeState.achievementSnapshots(
             "dev_recovery_matters" -> Triple(metrics.recoveryMattersMet, 1, null)
             "dev_level_ten" -> Triple(metrics.level, 10, null)
             "dev_fresh_fit" -> Triple(metrics.ownedCosmeticsCount, 5, null)
+
+            "hiking_first" -> Triple(metrics.validHikingCount, 1, null)
+            "hiking_ele_100" -> Triple(metrics.hikingTotalElevationGainM.roundToInt(), 100, "${metrics.hikingTotalElevationGainM.roundToInt()} / 100 m")
+            "hiking_ele_500" -> Triple(metrics.hikingTotalElevationGainM.roundToInt(), 500, "${metrics.hikingTotalElevationGainM.roundToInt()} / 500 m")
+            "hiking_ele_1000" -> Triple(metrics.hikingTotalElevationGainM.roundToInt(), 1000, "${metrics.hikingTotalElevationGainM.roundToInt()} / 1,000 m")
+            "hiking_5k" -> Triple(metrics.hikingBestSingleKm.roundToInt().coerceAtMost(5), 5, "${number(metrics.hikingBestSingleKm)} / 5 km")
+            "hiking_10k" -> Triple(metrics.hikingBestSingleKm.roundToInt().coerceAtMost(10), 10, "${number(metrics.hikingBestSingleKm)} / 10 km")
+            "hiking_mountain_explorer" -> Triple(metrics.hikingTotalElevationGainM.roundToInt().coerceAtMost(2500), 2500, "${metrics.hikingTotalElevationGainM.roundToInt()} / 2,500 m · ${metrics.validHikingCount}/3 hikes")
+            "hiking_elevation_master" -> Triple(metrics.hikingTotalElevationGainM.roundToInt(), 5000, "${metrics.hikingTotalElevationGainM.roundToInt()} / 5,000 m")
 
             "hidden_midnight" -> Triple(metrics.midnightCount, 1, null)
             "hidden_weekend" -> Triple(metrics.weekendWarriorCount, 1, null)

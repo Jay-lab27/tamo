@@ -220,7 +220,7 @@ internal object BakedBlenderAthleteStore {
     }
 }
 
-private class Mat3Bone(
+internal class Mat3Bone(
     var m00: Float = 1f, var m01: Float = 0f, var m02: Float = 0f,
     var m10: Float = 0f, var m11: Float = 1f, var m12: Float = 0f,
     var m20: Float = 0f, var m21: Float = 0f, var m22: Float = 1f,
@@ -363,6 +363,11 @@ private fun handCurlFactor(e: Exercise, poseIdx: Int, spec: ExerciseAnimationSpe
     }
 }
 
+internal data class AthleteBoneFrame(
+    val rx: V3, val ry: V3, val rz: V3,
+    val qw: Float, val qx: Float, val qy: Float, val qz: Float,
+)
+
 /** Skin and append the Blender athlete directly driven by TAMO BodyPose. */
 internal fun appendBlenderExerciseAthlete(
     b: MeshBuilder,
@@ -375,6 +380,7 @@ internal fun appendBlenderExerciseAthlete(
     anatomyOnly: Boolean,
     athlete: ExerciseAthleteVariant,
     athleteBlend: Float,
+    outBones: MutableList<AthleteBoneFrame>? = null,
 ) {
     val useMale = athlete == ExerciseAthleteVariant.Male || athleteBlend >= 0.5f
     val model = when {
@@ -404,7 +410,7 @@ internal fun appendBlenderExerciseAthlete(
     val tints = selection?.let { model.muscleTints(it, anatomyOnly) }
     val baseColors = BlenderPalette.colors(anatomyOnly)
 
-    val bones = Array(15) { Mat3Bone() }
+    val bones = b.bones
     fun restHead(i: Int) = V3(model.restHeadX[i], model.restHeadY[i], model.restHeadZ[i])
     fun restTail(i: Int) = V3(model.restTailX[i], model.restTailY[i], model.restTailZ[i])
 
@@ -423,7 +429,7 @@ internal fun appendBlenderExerciseAthlete(
     val pelvisUp=(torsoUp*cos(pose.pelvisPitch)+torsoFront*sin(pose.pelvisPitch)).unit()
     val pelvisFront=torsoRight.cross(pelvisUp).unit()
     bones[1].setRigidOrScaled(restPelvisH, pelvisPos, X, Y, Z, torsoRight, pelvisUp, pelvisFront, torsoScale)
-    val chestAngle=pose.spineCurve*1.55f
+    val chestAngle=if (movement == Movement.CatCow) -pose.spineCurve*1.25f else pose.spineCurve*1.55f
     val chestUp=(torsoUp*cos(chestAngle)+torsoFront*sin(chestAngle)).unit()
     val chestFront=torsoRight.cross(chestUp).unit()
     bones[2].setRigidOrScaled(
@@ -525,9 +531,18 @@ internal fun appendBlenderExerciseAthlete(
             val armScale = desiredArmLen / armRestLen
             val rawElOffset = elTargetRaw - poseShRoot
             val polePerp = rawElOffset - poseArmAxis * poseArmAxis.dot(rawElOffset)
-            val armPole = if (polePerp.length() > 1e-4f) polePerp.unit()
-                else if (rawElOffset.length() > 1e-4f) rawElOffset.unit()
-                else (torsoRight * (if (slot == 0) -0.5f else 0.5f) - torsoFront * 0.5f).unit()
+            val naturalPosteriorPole = (torsoFront * -0.92f + torsoRight * (if (slot == 0) -0.35f else 0.35f)).unit()
+            val poleLen = polePerp.length()
+            val armPole = when {
+                poleLen > 0.025f -> polePerp.unit()
+                poleLen > 0.006f -> {
+                    val w = smoothStep((poleLen - 0.006f) / 0.019f)
+                    (polePerp.unit() * w + naturalPosteriorPole * (1f - w)).let {
+                        if (it.length() > 1e-4f) it.unit() else naturalPosteriorPole
+                    }
+                }
+                else -> naturalPosteriorPole
+            }
             val solved = solveAnatomicalHinge(shStart, wristTarget, uaRestLen * armScale, faRestLen * armScale, armPole)
             val minElbowY = when {
                 movement == Movement.FloorPress && p > 0.70f -> if (useMale) 0.066f else 0.058f
@@ -602,7 +617,7 @@ internal fun appendBlenderExerciseAthlete(
                 val yaw = poseSide * 0.35f
                 V3(sin(yaw), 0f, cos(yaw)) to Y
             }
-            movement == Movement.SupermanHold -> V3(0f, -0.85f, -0.52f).unit() to (Z * -1f)
+            movement == Movement.SupermanHold -> V3(0f, -0.52f, -0.85f).unit() to V3(0f, -0.85f, 0.52f).unit()
             plantedKneelingFoot -> {
                 // Rest on the tops of the shoes with the toes pointing back and slightly down.
                 // This leaves room for the skinned ankle above the floor.
@@ -613,8 +628,37 @@ internal fun appendBlenderExerciseAthlete(
                 val angle = if (movement == Movement.OneArmRow) 0.34f else 0.54f
                 V3(0f, -sin(angle), -cos(angle)) to V3(0f, -cos(angle), sin(angle))
             }
-            quadrupedKick || movement == Movement.BirdDog -> (Z * -1f) to (Y * -1f)
-            pose.footPitch != null || movement in setOf(Movement.PushUp,Movement.Plank,Movement.Pike,Movement.MountainClimber) &&
+            quadrupedKick || movement == Movement.BirdDog -> {
+                val poseHipRoot = pose.hips + pose.right * (poseSide * pose.hipWidth)
+                val thighDir = (knTargetRaw - poseHipRoot).unit()
+                val shinDir = (authoredFoot - knTargetRaw).unit()
+                val thighAnt = thighDir.cross(torsoRight).let {
+                    if (it.length() > 0.15f) it.unit()
+                    else (torsoFront - thighDir * torsoFront.dot(thighDir)).let { f -> if (f.length() > 1e-4f) f.unit() else torsoFront }
+                }
+                val shinAnt = if (thighDir.dot(shinDir) > -0.96f) {
+                    minimalTwistFront(thighDir, shinDir, thighAnt)
+                } else {
+                    shinDir.cross(torsoRight).let {
+                        if (it.length() > 0.15f) it.unit() else torsoFront
+                    }
+                }
+                shinAnt to (shinDir * -1f)
+            }
+            movement == Movement.SidePlank -> torsoFront to torsoUp
+            movement == Movement.MountainClimber -> {
+                val pitch = pose.footPitch?.get(poseIdx) ?: 1.02f
+                val planted = smoothStep((pitch - 0.15f) / 0.70f)
+                val plantFwd = V3(0f, -sin(pitch), cos(pitch))
+                val plantUp = V3(0f, cos(pitch), sin(pitch))
+                val shin = (authoredFoot - knTargetRaw).unit()
+                val airFwd = V3(0f, shin.z, -shin.y).unit()
+                val airUp = (shin * -1f)
+                val fwd = (airFwd * (1f - planted) + plantFwd * planted).unit()
+                val up = (airUp * (1f - planted) + plantUp * planted).unit()
+                fwd to up
+            }
+            pose.footPitch != null || movement in setOf(Movement.PushUp,Movement.Plank,Movement.Pike) &&
                 e.name !in setOf("Wall push-up","Knee push-up") -> {
                 val pitch=pose.footPitch?.get(poseIdx) ?: 1.02f
                 V3(0f,-sin(pitch),cos(pitch)) to V3(0f,cos(pitch),sin(pitch))
@@ -623,15 +667,32 @@ internal fun appendBlenderExerciseAthlete(
                 val fDir = V3(0f, -0.56f, -0.60f).unit()
                 V3(0f, -0.75f, 0.66f).unit() to (fDir * -1f)
             }
-            movement == Movement.CableKickback && poseIdx == 0 -> {
+            movement == Movement.CableKickback && poseIdx == 0 ||
+                movement in setOf(Movement.LyingLegCurl, Movement.LegExtension, Movement.LegCurl, Movement.Dip) ||
+                (movement == Movement.LegRaise && e.equipment == "Pull-up bar") -> {
                 val shin = (authoredFoot - knTargetRaw).unit()
                 val fwd = V3(0f, shin.z, -shin.y).unit()
-                fwd to fwd.cross(X).unit()
+                fwd to (shin * -1f)
             }
-            movement == Movement.HamstringStretch || movement == Movement.BenchDip -> Y to Z
-            movement in setOf(Movement.Bench, Movement.Bridge, Movement.LyingExtension, Movement.Crunch, Movement.ReverseCrunch, Movement.DeadBug, Movement.HollowHold, Movement.SlidingCurl, Movement.FloorPress, Movement.BicycleCrunch, Movement.RussianTwist, Movement.SitUp, Movement.FlutterKicks) ||
+            movement == Movement.SingleCalf && poseIdx == 1 ||
+                movement == Movement.QuadStretch && poseIdx == 1 -> {
+                val shin = (authoredFoot - knTargetRaw).unit()
+                val neutralFwd = V3(0f, shin.z, -shin.y).unit()
+                val relax = 0.42f
+                val fwd = (neutralFwd * cos(relax) + shin * sin(relax)).unit()
+                val up = ((shin * -1f) * cos(relax) + neutralFwd * sin(relax)).unit()
+                fwd to up
+            }
+            movement == Movement.HamstringStretch || e.name == "Inverted row" -> Y to Z
+            movement == Movement.BenchDip -> Y to (Z * -1f)
+            movement == Movement.RussianTwist -> {
+                val shin = (authoredFoot - knTargetRaw).unit()
+                val fwd = limbAnterior(shin, torsoUp, torsoFront)
+                fwd to fwd.cross(pose.right).unit()
+            }
+            movement in setOf(Movement.Bench, Movement.Bridge, Movement.LyingExtension, Movement.Crunch, Movement.ReverseCrunch, Movement.DeadBug, Movement.HollowHold, Movement.SlidingCurl, Movement.FloorPress, Movement.BicycleCrunch, Movement.SitUp, Movement.FlutterKicks) ||
                 (movement == Movement.LegRaise && e.equipment == "Bodyweight") ||
-                e.name in setOf("Dumbbell chest fly", "Incline dumbbell chest fly", "Inverted row") -> {
+                e.name in setOf("Dumbbell chest fly", "Incline dumbbell chest fly") -> {
                 val shin = (authoredFoot - knTargetRaw).unit()
                 val neutral = limbAnterior(shin, torsoUp, torsoFront)
                 val planted = smoothStep((0.14f - authoredFoot.y) / 0.05f)
@@ -639,8 +700,7 @@ internal fun appendBlenderExerciseAthlete(
                 fwd to pose.right.cross(fwd).unit()
             }
             else -> {
-                val fwd = if (movement == Movement.QuadStretch && poseIdx == 1) (authoredFoot - knTargetRaw).unit() else Z
-                fwd to fwd.cross(X).unit()
+                Z to Z.cross(X).unit()
             }
         }
         val footFwd = footForward.unit()
@@ -651,7 +711,8 @@ internal fun appendBlenderExerciseAthlete(
         val kneelingFoot = plantedKneelingFoot || quadrupedKick || movement == Movement.BirdDog || benchInstep
         val toePivot=pose.footPitch!=null || movement in setOf(Movement.PushUp,Movement.Plank,Movement.Pike,Movement.MountainClimber) &&
             e.name !in setOf("Wall push-up","Knee push-up")
-        val footAnchor = if (!anatomyOnly && (kneelingFoot || toePivot)) {
+        val sidePlankShoe = !anatomyOnly && movement == Movement.SidePlank
+        val footAnchor = if (!anatomyOnly && (kneelingFoot || toePivot || sidePlankShoe)) {
             var soleY=0f
             var soleZ=0f
             var toeRestZ=0f
@@ -666,13 +727,21 @@ internal fun appendBlenderExerciseAthlete(
                 }
                 toeRestZ=max(toeRestZ,z)
             }
-            val onMat = !kneelingFoot || plantedKneelingFoot || benchInstep
+            val onMat = !sidePlankShoe && (!kneelingFoot || plantedKneelingFoot || benchInstep)
             val contactHeight = if (plantedKneelingFoot) 0f else (authoredFoot.y-.07f).coerceAtLeast(0f)
             val ankleY=if (onMat) contactHeight-soleY else max(authoredFoot.y,-soleY)
             val pivot=smoothStep(-(footFwd.y+.02f)/.45f)
             V3(authoredFoot.x,ankleY,authoredFoot.z+if(toePivot)(toeRestZ-soleZ)*pivot else 0f)
-        } else if (movement == Movement.HamstringStretch || movement == Movement.BenchDip) {
+        } else if (movement == Movement.HamstringStretch || e.name == "Inverted row") {
             V3(authoredFoot.x, restFtH.z - model.soleBackMinZ, authoredFoot.z + (restFtH.y - 0.070f))
+        } else if (movement == Movement.BenchDip) {
+            V3(authoredFoot.x, restFtH.z - model.soleBackMinZ, authoredFoot.z - (restFtH.y - 0.070f))
+        } else if (movement in setOf(Movement.LyingLegCurl, Movement.LegExtension, Movement.LegCurl, Movement.Dip) ||
+            (movement == Movement.LegRaise && e.equipment == "Pull-up bar") ||
+            (movement == Movement.SingleCalf && poseIdx == 1) ||
+            (movement == Movement.QuadStretch && poseIdx == 1) ||
+            movement == Movement.RussianTwist || movement == Movement.SupermanHold) {
+            authoredFoot
         } else {
             authoredFoot + footUp * (restFtH.y - 0.070f)
         }
@@ -725,7 +794,7 @@ internal fun appendBlenderExerciseAthlete(
         }
         // Progressively straighten each leg as its rear forefoot lands in the burpee plank.
         // During the step the anatomical knee still follows the authored bend and weight shift.
-        var knTarget = if (!anatomyOnly && movement == Movement.Burpee) {
+        var knTarget = if (!anatomyOnly && (movement == Movement.Burpee || movement == Movement.MountainClimber)) {
             val pitch = pose.footPitch?.get(poseIdx) ?: 0f
             val planted = smoothStep((pitch - .64f) / .28f)
             val plankKnee = hpTarget + (ftTarget - hpTarget) * (thRestLen / legRestLen) + Y * .012f
@@ -778,11 +847,32 @@ internal fun appendBlenderExerciseAthlete(
 
     }
 
+    if (outBones != null) {
+        outBones.clear()
+        for (bm in bones) {
+            outBones.add(
+                AthleteBoneFrame(
+                    rx = V3(bm.r00, bm.r10, bm.r20),
+                    ry = V3(bm.r01, bm.r11, bm.r21),
+                    rz = V3(bm.r02, bm.r12, bm.r22),
+                    qw = bm.qw, qx = bm.qx, qy = bm.qy, qz = bm.qz,
+                )
+            )
+        }
+    }
+
     // Ponytail backrest/prone clearance drape (Female)
     val backrest = athleteHasBackrest(e)
     val ponytailPull = max(if (backrest) 1f else smoothStep((headFront.y - 0.25f) / 0.40f), smoothStep((-headFront.y - 0.20f) / 0.55f))
     val nVerts = model.vx.size
-    val sx = FloatArray(nVerts); val sy = FloatArray(nVerts); val sz = FloatArray(nVerts)
+    if (b.sx == null || b.sx!!.size < nVerts) {
+        b.sx = FloatArray(nVerts)
+        b.sy = FloatArray(nVerts)
+        b.sz = FloatArray(nVerts)
+    }
+    val sx = b.sx!!
+    val sy = b.sy!!
+    val sz = b.sz!!
     val ponyPivot = V3(0f, 1.63f, -0.09f)
     for (i in 0 until nVerts) {
         var rx = model.vx[i]; var ry = model.vy[i]; var rz = model.vz[i]
@@ -894,7 +984,7 @@ internal fun appendBlenderExerciseAthlete(
 
         val tint = tints?.get(ti)
         b.faces.add(
-            Face(
+            b.getFace(
                 vertices = listOf(v0, v1, v2),
                 color = tint?.color ?: baseColors[model.tPart[ti].toInt()],
                 muscle = tint?.muscle,

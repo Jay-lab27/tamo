@@ -106,7 +106,7 @@ class ComplianceAuditTest {
     fun catalogCountsMatchStoreDisclosures() {
         assertEquals(156, DemoExercises.size)
         assertEquals(91, DemoRoutines.size)
-        assertEquals(91, CosmeticCatalog.size)
+        assertEquals(106, CosmeticCatalog.size)
         assertEquals(15, ActivityTypes.size)
     }
 
@@ -140,6 +140,36 @@ class ComplianceAuditTest {
             assertTrue(contrastRatio(darkSignalInk, bg) >= 4.5, "Dark signalInk contrast failed on $bg")
             assertTrue(contrastRatio(darkEpic, bg) >= 4.5, "Dark epic contrast failed on $bg")
             assertTrue(contrastRatio(darkSignalInk, blend(brandButtonRed, 0.14f, bg)) >= 4.5)
+        }
+
+        // Verify ALL customizable Flex Accent Palettes across ALL Flex Surface Finishes
+        FlexAccentPalette.entries.forEach { palette ->
+            assertTrue(
+                contrastRatio(palette.onFillDark, palette.fillDark) >= 4.5,
+                "Dark onFill contrast failed for ${palette.id}"
+            )
+            assertTrue(
+                contrastRatio(palette.onFillLight, palette.fillLight) >= 4.5,
+                "Light onFill contrast failed for ${palette.id}"
+            )
+            FlexSurfaceFinish.entries.forEach { finish ->
+                val finLightSurfaces = listOf(finish.lightBg, finish.lightCard, finish.lightLow, finish.lightHigh, finish.lightHighest)
+                val finDarkSurfaces = listOf(finish.darkBg, finish.darkCard, finish.darkLow, finish.darkHigh, finish.darkHighest)
+                finLightSurfaces.forEach { bg ->
+                    assertTrue(contrastRatio(palette.lightInk, bg) >= 4.5, "${palette.id} lightInk contrast failed on ${finish.id} $bg")
+                    assertTrue(
+                        contrastRatio(palette.lightInk, blend(palette.fillLight, 0.14f, bg)) >= 4.5,
+                        "${palette.id} lightInk badge blend failed on ${finish.id} $bg"
+                    )
+                }
+                finDarkSurfaces.forEach { bg ->
+                    assertTrue(contrastRatio(palette.darkInk, bg) >= 4.5, "${palette.id} darkInk contrast failed on ${finish.id} $bg")
+                    assertTrue(
+                        contrastRatio(palette.darkInk, blend(palette.fillDark, 0.14f, bg)) >= 4.5,
+                        "${palette.id} darkInk badge blend failed on ${finish.id} $bg"
+                    )
+                }
+            }
         }
     }
 }

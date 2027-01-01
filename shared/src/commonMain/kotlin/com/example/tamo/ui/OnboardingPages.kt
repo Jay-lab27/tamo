@@ -826,6 +826,10 @@ private fun PrefsOnboarding(s: PrototypeState) {
         Kicker("APPEARANCE & THEME")
         Chips(listOf("System", "Light", "Dark"), s.theme) { s.theme = it }
     }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Kicker("WORKOUT WEIGHTS")
+        Chips(listOf("lb", "kg"), normalizeWeightUnit(s.weightUnit)) { s.weightUnit = normalizeWeightUnit(it) }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ToggleRow("Beginner-friendly view", s.guidedView, "Show one exercise at a time during workouts (switchable anytime).") { s.guidedView = it }
         ToggleRow("Show companion", s.showCharacter, "Keep your companion on Home and You.") { s.showCharacter = it }
@@ -907,6 +911,10 @@ private fun PrefsOnboarding(s: PrototypeState) {
             }
         }
     }
+    val appPermissions = LocalAppPermissions.current
+    if (appPermissions.supported) {
+        AppPermissionsSection(permissions = appPermissions, compact = true)
+    }
     Kicker("Offline by design. No account needed.")
 }
 
@@ -958,7 +966,7 @@ private fun ReadyOnboarding(s: PrototypeState) {
         HuggingFaceGgufCatalog.find { it.id == s.coachModelId } ?: HuggingFaceGgufCatalog.first()
     }
     val downloadedModelPath by produceState<String?>(null, selectedModel.id, modelManager.downloadingId, modelManager.statusMessage) {
-        value = withContext(Dispatchers.IO) { modelManager.modelPathIfDownloaded(selectedModel) }
+        value = withContext(Dispatchers.Default) { modelManager.modelPathIfDownloaded(selectedModel) }
     }
     val fallbackBrief = remember(s.name, s.trainingMode, s.preferredMinutes, s.experience, starterSplit, workoutWeekdays) {
         PersonalCoachEngine.fallbackOnboardingBrief(s, starterSplit, workoutWeekdays)

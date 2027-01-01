@@ -14,11 +14,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tamo.ui.*
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Nothing OS-inspired 9:16 Portrait Hub Screens for Bukang-Liwayway:
@@ -50,6 +52,10 @@ internal fun FolkloreHomeMenu(
     val mono = LocalTamoType.current.mono
     val head = LocalTamoType.current.heading
     val idleOk = !state.reducedMotion && !state.gamePerformanceMode
+    val dailyHash = remember { localDay().hashCode() and 0x7FFFFFFF }
+    val effectiveRealm = if (meta.selectedMode == GameMode.DailyChallenge) {
+        RealmTheme.entries[dailyHash % RealmTheme.entries.size]
+    } else meta.selectedRealm
 
     val pulsePhase by if (!idleOk) remember { mutableFloatStateOf(0f) } else {
         rememberInfiniteTransition(label = "hero_pulse").animateFloat(
@@ -182,49 +188,69 @@ internal fun FolkloreHomeMenu(
                         audio.play(SoundCue.ButtonClick)
                         onOpenCharacters()
                     },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.BottomCenter
             ) {
                 FolkloreCrestPedestal(
                     accent = palette.dawnCrimson,
                     pulsePhase = pulsePhase,
-                    modifier = Modifier.width(236.dp).height(94.dp).align(Alignment.BottomCenter).offset(y = (-6).dp)
+                    modifier = Modifier.width(244.dp).height(90.dp).align(Alignment.BottomCenter)
                 )
-                Avatar(state.appearance, 148.dp, idle = idleOk)
+                Box(Modifier.padding(bottom = 26.dp)) {
+                    Avatar(state.appearance, 148.dp, idle = idleOk)
+                }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable {
-                        audio.play(SoundCue.ButtonClick)
-                        onOpenCharacters()
-                    }
-                    .padding(horizontal = 10.dp, vertical = 2.dp)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                FolkloreWeaponGraphic(weapon = starter, size = 22.dp)
-                Text(
-                    starter.title.uppercase(),
-                    fontFamily = head,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    color = palette.ivoryText
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FolkloreSkillGraphic(skill = meta.selectedActiveSkill, size = 15.dp)
-                Text(
-                    "${meta.selectedActiveSkill.title} · ${meta.selectedRealm.title}",
-                    fontFamily = mono,
-                    fontSize = 10.sp,
-                    color = palette.slateAsh,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            audio.play(SoundCue.ButtonClick)
+                            onOpenCharacters()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                ) {
+                    FolkloreWeaponGraphic(weapon = starter, size = 20.dp)
+                    Text(
+                        starter.title.uppercase(),
+                        fontFamily = head,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = palette.ivoryText
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(palette.stonePanel.copy(alpha = 0.85f))
+                        .border(1.dp, palette.engravedBorder, CircleShape)
+                        .clickable {
+                            audio.play(SoundCue.ButtonClick)
+                            onOpenCharacters()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FolkloreSkillGraphic(skill = meta.selectedActiveSkill, size = 14.dp)
+                    Text(
+                        "${meta.selectedArchetype.title.uppercase()} · ${meta.selectedActiveSkill.title.uppercase()} · ${effectiveRealm.title.uppercase()}",
+                        fontFamily = mono,
+                        fontSize = 8.5.sp,
+                        letterSpacing = 0.6.sp,
+                        color = palette.slateAsh,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 
@@ -267,7 +293,7 @@ internal fun FolkloreHomeMenu(
 
             FolklorePrimaryPlayButton(
                 label = "PLAY",
-                subtitle = "${meta.selectedMode.title.uppercase()} · ${meta.selectedRealm.tagalog.uppercase()}",
+                subtitle = "${meta.selectedMode.title.uppercase()} · ${effectiveRealm.tagalog.uppercase()}",
                 palette = palette,
                 onClick = onStart
             )
@@ -337,6 +363,15 @@ internal fun FolkloreModeSelectScreen(
     val starter = WeaponId.entries.firstOrNull { it.name == state.gameStarter } ?: WeaponId.Asin
     val mono = LocalTamoType.current.mono
     val head = LocalTamoType.current.heading
+    val dailyHash = remember { localDay().hashCode() and 0x7FFFFFFF }
+    val dailyRealm = RealmTheme.entries[dailyHash % RealmTheme.entries.size]
+    val dailyMutatorLabel = when ((dailyHash ushr 4) % 4) {
+        0 -> "Blood Eclipse (+20% XP, Swifter Foes)"
+        1 -> "Monsoon Lightning (Storm Strikes)"
+        2 -> "Diwata Winds (Healing Breezes)"
+        else -> "Spirit Tide (+Dense Waves, +25% Luck)"
+    }
+    val deployRealm = if (meta.selectedMode == GameMode.DailyChallenge) dailyRealm else meta.selectedRealm
 
     Column(Modifier.fillMaxSize().background(palette.obsidianDeep)) {
         FolkloreSubHeader(
@@ -447,6 +482,21 @@ internal fun FolkloreModeSelectScreen(
                         )
                     }
 
+                    if (m == GameMode.DailyChallenge && selected) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 28.dp, top = 4.dp)
+                                .border(1.dp, palette.engravedBorder, FolklorePillShape)
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("TODAY'S FIXED SEED · ${localDay()}", fontFamily = mono, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = palette.dawnCrimson)
+                            Text("Realm: ${dailyRealm.title}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.ivoryText)
+                            Text("Mutator: $dailyMutatorLabel", fontSize = 11.5.sp, color = palette.slateAsh)
+                        }
+                    }
+
                     if (m == GameMode.MythicalHunt && selected) {
                         Column(
                             Modifier
@@ -499,7 +549,7 @@ internal fun FolkloreModeSelectScreen(
         ) {
             FolklorePrimaryPlayButton(
                 label = "START ${meta.selectedMode.title}",
-                subtitle = "${starter.title.uppercase()} · ${meta.selectedRealm.title.uppercase()}",
+                subtitle = "${starter.title.uppercase()} · ${deployRealm.title.uppercase()}",
                 palette = palette,
                 onClick = onStartMode
             )
@@ -527,6 +577,10 @@ internal fun FolkloreCharacterSelectScreen(
     val mono = LocalTamoType.current.mono
     val head = LocalTamoType.current.heading
     val idleOk = !state.reducedMotion && !state.gamePerformanceMode
+    val dailyHash = remember { localDay().hashCode() and 0x7FFFFFFF }
+    val effectiveRealm = if (meta.selectedMode == GameMode.DailyChallenge) {
+        RealmTheme.entries[dailyHash % RealmTheme.entries.size]
+    } else meta.selectedRealm
 
     val weapons = WeaponId.entries
     val currentIdx = weapons.indexOf(starter).coerceAtLeast(0)
@@ -535,6 +589,8 @@ internal fun FolkloreCharacterSelectScreen(
     val activeSkill = meta.selectedActiveSkill
     val skillColor = skillElementColor(activeSkill)
     val matchingSynergies = WeaponSynergies.filter { it.weaponA == activeWeapon || it.weaponB == activeWeapon }
+    var previewEvolved by remember(activeWeapon) { mutableStateOf(false) }
+    val stageAccent = if (previewEvolved) Color(0xFFFFCF4A) else profile.elementColor
 
     val pulsePhase by if (!idleOk) remember { mutableFloatStateOf(0f) } else {
         rememberInfiniteTransition(label = "weapon_stage").animateFloat(
@@ -560,7 +616,7 @@ internal fun FolkloreCharacterSelectScreen(
                 .padding(horizontal = 18.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Pure Black Weapon + Character Loadout Showcase Stage with prev/next arrows
+            // Pure Black Weapon + Character Loadout Showcase Stage with prev/next arrows & live VFX preview
             Row(
                 Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -584,44 +640,68 @@ internal fun FolkloreCharacterSelectScreen(
                     Glyph("back", Modifier.size(16.dp), palette.ivoryText)
                 }
 
-                Box(Modifier.weight(1f).height(186.dp), contentAlignment = Alignment.Center) {
-                    FolkloreCrestPedestal(
-                        accent = profile.elementColor,
-                        pulsePhase = pulsePhase,
-                        modifier = Modifier.width(214.dp).height(78.dp).align(Alignment.BottomCenter)
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(bottom = 6.dp)
+                Row(
+                    modifier = Modifier.weight(1f).height(194.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+                ) {
+                    Box(
+                        Modifier.width(142.dp).height(186.dp),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        FolkloreCrestPedestal(
+                            accent = stageAccent,
+                            pulsePhase = pulsePhase,
+                            modifier = Modifier.width(142.dp).height(62.dp).align(Alignment.BottomCenter)
+                        )
+                        Box(Modifier.padding(bottom = 18.dp)) {
+                            Avatar(state.appearance, 124.dp, idle = idleOk)
+                        }
+                    }
+                    val floatY = if (idleOk) (sin(pulsePhase) * 3f).dp else 0.dp
+                    Column(
+                        modifier = Modifier
+                            .offset(y = floatY)
+                            .clickable {
+                                previewEvolved = !previewEvolved
+                                audio.play(SoundCue.ButtonClick)
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(
-                            Modifier.width(102.dp),
+                            Modifier
+                                .size(94.dp)
+                                .clip(FolkloreCardShape)
+                                .background(Color(0xFF0A0B0E))
+                                .border(1.5.dp, stageAccent.copy(alpha = 0.88f), FolkloreCardShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Avatar(state.appearance, 120.dp, idle = idleOk)
+                            FolkloreWeaponShowcaseVfx(
+                                weapon = activeWeapon,
+                                evolved = previewEvolved,
+                                phase = pulsePhase,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            FolkloreWeaponGraphic(weapon = activeWeapon, evolved = previewEvolved, size = 62.dp)
                         }
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Row(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black)
+                                .border(1.dp, stageAccent.copy(alpha = 0.72f), CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Box(
-                                Modifier
-                                    .size(92.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.stonePanel.copy(alpha = 0.94f))
-                                    .border(1.5.dp, profile.elementColor.copy(alpha = 0.85f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                FolkloreWeaponGraphic(weapon = activeWeapon, size = 66.dp)
-                            }
+                            Box(Modifier.size(4.dp).clip(CircleShape).background(stageAccent))
                             Text(
-                                shortWeaponLabel(activeWeapon),
+                                "${shortWeaponLabel(activeWeapon)} · ${if (previewEvolved) "EVO" else "BASE"}",
                                 fontFamily = mono,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                                color = profile.elementColor
+                                letterSpacing = 0.8.sp,
+                                color = if (previewEvolved) Color(0xFFFFCF4A) else palette.ivoryText
                             )
                         }
                     }
@@ -704,7 +784,7 @@ internal fun FolkloreCharacterSelectScreen(
                 HeroStatBar("CONTROL", "${profile.controlPct}%", profile.controlPct / 100f, palette.ivoryText, palette)
             }
 
-            // Evolution Path & Required Passive Showcase
+            // Evolution Path & Synergies Card
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -712,44 +792,219 @@ internal fun FolkloreCharacterSelectScreen(
                     .background(palette.stonePanel)
                     .border(1.dp, palette.engravedBorder, FolkloreCardShape)
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("EVOLUTION FORMULA", fontFamily = mono, fontSize = 9.sp, letterSpacing = 1.sp, color = palette.mutedDim)
-                    Text("PAIR: ${activeWeapon.partner.title.uppercase()}", fontFamily = mono, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = palette.ivoryText)
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(palette.dawnCrimson))
+                        Text("EVOLUTION FORMULA", fontFamily = mono, fontSize = 9.sp, letterSpacing = 1.sp, color = palette.mutedDim, fontWeight = FontWeight.Bold)
+                    }
                     Box(
-                        Modifier.size(38.dp).clip(FolklorePillShape).background(Color.Black).border(1.dp, palette.engravedBorder, FolklorePillShape),
-                        contentAlignment = Alignment.Center
-                    ) { FolkloreWeaponGraphic(activeWeapon, size = 26.dp) }
-                    Text("+", fontFamily = mono, fontSize = 12.sp, color = palette.slateAsh)
-                    Box(
-                        Modifier.size(38.dp).clip(FolklorePillShape).background(Color.Black).border(1.dp, palette.engravedBorder, FolklorePillShape),
-                        contentAlignment = Alignment.Center
-                    ) { FolklorePassiveGraphic(activeWeapon.partner, size = 24.dp) }
-                    Text("->", fontFamily = mono, fontSize = 12.sp, color = Color(0xFFFFCF4A))
-                    Box(
-                        Modifier.size(44.dp).clip(FolklorePillShape).background(Color.Black).border(1.dp, Color(0xFFFFCF4A).copy(alpha = 0.65f), FolklorePillShape),
-                        contentAlignment = Alignment.Center
-                    ) { FolkloreWeaponGraphic(activeWeapon, evolved = true, size = 34.dp) }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(activeWeapon.evolvedTitle, fontFamily = head, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = palette.ivoryText)
-                        Text(activeWeapon.evolveBlurb, fontSize = 11.5.sp, color = palette.slateAsh, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black)
+                            .border(1.dp, palette.engravedBorder, CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            "PAIR · ${activeWeapon.partner.title.uppercase()}",
+                            fontFamily = mono,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.ivoryText
+                        )
                     }
                 }
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(FolklorePillShape)
+                        .background(Color.Black)
+                        .border(1.dp, palette.engravedBorder, FolklorePillShape)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(FolklorePillShape).background(Color(0xFF0E0E10)).border(1.dp, palette.engravedBorder, FolklorePillShape),
+                        contentAlignment = Alignment.Center
+                    ) { FolkloreWeaponGraphic(activeWeapon, size = 22.dp) }
+                    Text("+", fontFamily = mono, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.slateAsh)
+                    Box(
+                        Modifier.size(34.dp).clip(FolklorePillShape).background(Color(0xFF0E0E10)).border(1.dp, palette.engravedBorder, FolklorePillShape),
+                        contentAlignment = Alignment.Center
+                    ) { FolklorePassiveGraphic(activeWeapon.partner, size = 22.dp) }
+                    Text("->", fontFamily = mono, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFCF4A))
+                    Box(
+                        Modifier.size(40.dp).clip(FolklorePillShape).background(Color(0xFF141108)).border(1.2.dp, Color(0xFFFFCF4A).copy(alpha = 0.75f), FolklorePillShape),
+                        contentAlignment = Alignment.Center
+                    ) { FolkloreWeaponGraphic(activeWeapon, evolved = true, size = 28.dp) }
+                    Column(Modifier.weight(1f).padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(activeWeapon.evolvedTitle, fontFamily = head, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFCF4A))
+                        Text(activeWeapon.evolveBlurb, fontSize = 11.5.sp, color = palette.slateAsh, lineHeight = 15.5.sp)
+                    }
+                }
+
                 if (matchingSynergies.isNotEmpty()) {
                     HorizontalDivider(color = palette.engravedBorder)
-                    matchingSynergies.forEach { syn ->
-                        val partnerWeapon = if (syn.weaponA == activeWeapon) syn.weaponB else syn.weaponA
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FolkloreWeaponGraphic(partnerWeapon, size = 18.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("WEAPON SYNERGIES", fontFamily = mono, fontSize = 9.sp, letterSpacing = 1.sp, color = palette.mutedDim, fontWeight = FontWeight.Bold)
+                        matchingSynergies.forEach { syn ->
+                            val partnerWeapon = if (syn.weaponA == activeWeapon) syn.weaponB else syn.weaponA
+                            val partnerColor = weaponProfile(partnerWeapon).elementColor
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(FolklorePillShape)
+                                    .background(Color.Black)
+                                    .border(1.dp, partnerColor.copy(alpha = 0.40f), FolklorePillShape)
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(34.dp)
+                                        .clip(FolklorePillShape)
+                                        .background(Color(0xFF0E0E10))
+                                        .border(1.dp, partnerColor.copy(alpha = 0.55f), FolklorePillShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    FolkloreWeaponGraphic(partnerWeapon, size = 22.dp)
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            syn.title,
+                                            fontFamily = head,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.ivoryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Box(
+                                            Modifier
+                                                .clip(CircleShape)
+                                                .background(partnerColor.copy(alpha = 0.12f))
+                                                .border(1.dp, partnerColor.copy(alpha = 0.5f), CircleShape)
+                                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                "+ ${shortWeaponLabel(partnerWeapon)}",
+                                                fontFamily = mono,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = partnerColor
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        syn.effectBlurb,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 15.5.sp,
+                                        color = palette.slateAsh
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = palette.engravedBorder)
+
+            // Hero Class / Archetype Selector (unlocks all 5 HeroArchetype classes)
+            val activeArch = meta.selectedArchetype
+            val archPerks = remember(activeArch) {
+                buildList {
+                    if (activeArch.bonusMightPct > 0) add("+${activeArch.bonusMightPct}% MIGHT")
+                    if (activeArch.bonusSpeedPct > 0) add("+${activeArch.bonusSpeedPct}% SPD")
+                    if (activeArch.bonusHp > 0) add("+${activeArch.bonusHp} HP")
+                    if (activeArch.bonusAreaPct > 0) add("+${activeArch.bonusAreaPct}% AREA")
+                    if (activeArch.bonusCooldownPct > 0) add("-${activeArch.bonusCooldownPct}% CD")
+                    if (activeArch.bonusLuckPct > 0) add("+${activeArch.bonusLuckPct}% LUCK")
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("HERO CLASS", fontFamily = mono, fontSize = 9.5.sp, color = palette.slateAsh)
+                    Text("${activeArch.title.uppercase()} · ${activeArch.role.uppercase()}", fontFamily = mono, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = palette.ivoryText)
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeroArchetype.entries.forEach { arch ->
+                        val isSel = activeArch == arch
+                        Column(
+                            Modifier
+                                .widthIn(min = 112.dp)
+                                .clip(FolklorePillShape)
+                                .background(if (isSel) palette.ivoryText else palette.stonePanel)
+                                .border(1.2.dp, if (isSel) palette.ivoryText else palette.engravedBorder, FolklorePillShape)
+                                .clickable {
+                                    meta.selectedArchetype = arch
+                                    state.touchFolkloreMeta()
+                                    audio.play(SoundCue.ButtonClick)
+                                }
+                                .padding(horizontal = 11.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                if (isSel) Box(Modifier.size(5.dp).clip(CircleShape).background(palette.dawnCrimson))
+                                Text(
+                                    arch.title,
+                                    fontFamily = head,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSel) palette.obsidianDeep else palette.ivoryText
+                                )
+                            }
                             Text(
-                                "SYNERGY // ${syn.title.uppercase()} (+${partnerWeapon.title}): ${syn.effectBlurb}",
+                                arch.role.uppercase(),
                                 fontFamily = mono,
-                                fontSize = 9.sp,
-                                color = palette.slateAsh
+                                fontSize = 8.5.sp,
+                                color = if (isSel) palette.mutedDim else palette.slateAsh
                             )
+                        }
+                    }
+                }
+                Text(activeArch.lore, fontSize = 11.5.sp, color = palette.slateAsh, lineHeight = 16.sp)
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    archPerks.forEach { perk ->
+                        Box(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black)
+                                .border(1.dp, palette.engravedBorder, CircleShape)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(perk, fontFamily = mono, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = palette.ivoryText)
+                        }
+                    }
+                    if (activeWeapon != activeArch.defaultWeapon || activeSkill != activeArch.defaultActive) {
+                        Box(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(palette.stonePanel)
+                                .border(1.dp, palette.dawnCrimson.copy(alpha = 0.75f), CircleShape)
+                                .clickable {
+                                    state.gameStarter = activeArch.defaultWeapon.name
+                                    meta.selectedActiveSkill = activeArch.defaultActive
+                                    state.touchFolkloreMeta()
+                                    audio.play(SoundCue.ButtonClick)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text("USE SIGNATURE KIT", fontFamily = mono, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = palette.dawnCrimson)
                         }
                     }
                 }
@@ -885,19 +1140,21 @@ internal fun FolkloreCharacterSelectScreen(
             Spacer(Modifier.height(14.dp))
         }
 
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Color.Black)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            FolklorePrimaryPlayButton(
-                label = "DEPLOY · ${activeWeapon.title.uppercase()}",
-                subtitle = "${activeSkill.title.uppercase()} · ${meta.selectedRealm.tagalog.uppercase()}",
-                palette = palette,
-                onClick = onStartHunt
-            )
+        Column(Modifier.fillMaxWidth().background(Color.Black)) {
+            HorizontalDivider(color = palette.engravedBorder)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                FolklorePrimaryPlayButton(
+                    label = "DEPLOY · ${activeWeapon.title.uppercase()}",
+                    subtitle = "${activeSkill.title.uppercase()} · ${meta.selectedRealm.tagalog.uppercase()}",
+                    palette = palette,
+                    onClick = onStartHunt
+                )
+            }
         }
     }
 }
@@ -908,7 +1165,7 @@ private fun HeroStatBar(label: String, valText: String, frac: Float, fill: Color
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(label, fontFamily = mono, fontSize = 9.sp, color = palette.slateAsh, modifier = Modifier.width(74.dp))
         NothingFlatMeter(fraction = frac.coerceIn(0.05f, 1f), fillColor = fill, trackColor = palette.engravedBorder, height = 3.dp, modifier = Modifier.weight(1f))
-        Text(valText, fontFamily = mono, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = palette.ivoryText, modifier = Modifier.width(56.dp))
+        Text(valText, fontFamily = mono, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = palette.ivoryText, textAlign = TextAlign.End, modifier = Modifier.width(42.dp))
     }
 }
 

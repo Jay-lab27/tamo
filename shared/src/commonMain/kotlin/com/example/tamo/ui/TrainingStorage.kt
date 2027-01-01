@@ -90,11 +90,16 @@ internal fun PrototypeState.savedText():String {
         )
     }
     rows+=listOf("prefs",reducedMotion.toString(),showCharacter.toString(),sound.toString(),haptics.toString(),restSeconds.toString())
+    rows+=listOf("flexAppTheme",flexAccent,flexSurface,flexTitleFont,flexFrameStyle,flexDotoHeaders.toString(),flexAnatomyFinish,flexAnatomyFibers.toString(),flexAnatomyBuild)
+    rows+=listOf("flexCardPrefs",shareTemplate,shareLayout,shareAccent,shareFont,shareFrame,shareCardSurface,shareBodyMapSide,shareShowIdentity.toString(),shareShowDate.toString(),shareShowBreakdown.toString(),shareShowDayCount.toString(),shareShowRankBadge.toString(),shareBrand.toString(),shareXp.toString(),shareCalories.toString(),shareWhite.toString(),shareCustomHeadline,shareCustomCaption,shareAnatomyStyle,shareAnatomyBuild,shareAnatomyFibers.toString(),shareAnatomyScale,shareScrim.toString(),shareAnatomyCustomMuscles.toString(),shareCustomPrimaryMuscles.joinToString("|"){it.name},shareCustomSecondaryMuscles.joinToString("|"){it.name},shareOverlayAnchor,sharePhotoFlipped.toString())
+    flexSavedPresets.take(16).forEach { p ->
+        rows += listOf("flexPreset",p.id,p.name,p.template,p.layout,p.accent,p.font,p.frame,p.surface,p.bodyMapSide,p.showIdentity.toString(),p.showDate.toString(),p.showBreakdown.toString(),p.showDayCount.toString(),p.showRankBadge.toString(),p.anatomyStyle,p.anatomyScale)
+    }
     rows+=listOf("experiencePrefs",guidedView.toString(),preferredMinutes.toString(),setupCompleted.toString())
     rows+=listOf("onboardingPrefs",targetWeight,activityLevel,characterName,onboardingStep,workoutTypes.joinToString("|"),restDays.sorted().joinToString(","),language,milestoneAlerts.toString(),recapAlerts.toString(),autoPause.toString())
     rows+=listOf("trackingPrefs",showPrevious.toString(),countdown.toString(),autoStartRest.toString(),prefillPrevious.toString(),weightUnit)
     rows+=listOf("stepPrefs",dailyStepGoal.toString(),manualStepsDay,manualStepsToday.toString())
-    rows+=listOf("extraPrefs",separateWarmups.toString(),hideRouteEnds.toString(),photoPrivate.toString(),onlineMapTiles.toString())
+    rows+=listOf("extraPrefs",separateWarmups.toString(),hideRouteEnds.toString(),photoPrivate.toString(),onlineMapTiles.toString(),permissionsPrompted.toString())
     if(photos.isNotEmpty())rows+=listOf("photos")+photos
     rows+=listOf("owned")+owned
     rows+=listOf("wishlist",savingFor)+wishlist
@@ -118,6 +123,27 @@ internal fun PrototypeState.savedText():String {
             if(a.routePoints.any{it.eleM!=null || it.timeMs>0L}){
                 rows+=listOf("activityRouteMeta",a.id)+a.routePoints.flatMap{pt->listOf(pt.eleM?.toString().orEmpty(),pt.timeMs.toString())}
             }
+        }
+        activityHikeMeta[a.id]?.let { m ->
+            rows += listOf(
+                "hikeMeta",
+                a.id,
+                m.elevationGainM.toString(),
+                m.elevationLossM.toString(),
+                m.minAltitudeM?.toString().orEmpty(),
+                m.maxAltitudeM?.toString().orEmpty(),
+                m.avgGradientPct.toString(),
+                m.maxGradientPct.toString(),
+                m.verticalAscentMph.toString(),
+                m.altitudeSource.name,
+                m.elevationQuality.name
+            )
+        }
+    }
+    workoutPhotoMap.forEach { (wId, labels) ->
+        val clean = labels.filter { it.isNotBlank() }.distinct()
+        if (wId.isNotBlank() && clean.isNotEmpty()) {
+            rows += listOf("workoutPhotos", wId) + clean
         }
     }
     rows+=listOf("active",workoutName,sessionSetCount.toString(),sessionReps.orEmpty(),sessionSeconds.toString(),workoutNotes,workoutSaved.toString(),sessionPaused.toString())
@@ -170,7 +196,7 @@ internal fun PrototypeState.restoreText(text:String):Boolean {
     val records=runCatching{decodeRecords(text)}.getOrNull()?:return false
     // Validate into a separate state so corrupt data cannot partially replace UI state.
     val restored=runCatching{PrototypeState(demo=demo).apply {
-        sessions.clear();routines.clear();savedWorkouts.clear();savedActivities.clear();sets.clear();owned.clear();savedOutfits.clear();bodyEntries.clear();bodyLogs.clear();coachMessages.clear();coachThreads.clear();coachMemoryEntries.clear();coachMemoryFacts.clear();soreMuscleTimestamps.clear();reportedFatigueAtMs=0L;coachRecommendedLoadsKg.clear();foodLogs.clear();activeCoachThreadId="";setupWeekAssignments.clear();unlockedAchievements.clear();achievementHistory.clear();recentAchievementUnlocks.clear()
+        sessions.clear();routines.clear();savedWorkouts.clear();savedActivities.clear();sets.clear();owned.clear();savedOutfits.clear();bodyEntries.clear();bodyLogs.clear();coachMessages.clear();coachThreads.clear();coachMemoryEntries.clear();coachMemoryFacts.clear();soreMuscleTimestamps.clear();reportedFatigueAtMs=0L;coachRecommendedLoadsKg.clear();foodLogs.clear();activeCoachThreadId="";setupWeekAssignments.clear();unlockedAchievements.clear();achievementHistory.clear();recentAchievementUnlocks.clear();activityHikeMeta.clear();workoutPhotoMap.clear();pendingWorkoutPhotoLabels.clear();flexSavedPresets.clear()
         var sawExerciseAthlete=false
         var knownExerciseAthlete:ExerciseAthleteVariant?=null
         exerciseAthleteCustom=false
@@ -251,6 +277,74 @@ internal fun PrototypeState.restoreText(text:String):Boolean {
                 }
             }
             "prefs"->{reducedMotion=r[1].toBooleanStrict();showCharacter=r[2].toBooleanStrict();sound=r[3].toBooleanStrict();haptics=r[4].toBooleanStrict();restSeconds=r[5].toInt().coerceIn(0,600)}
+            "flexAppTheme"->{
+                flexAccent=FlexAccentPalette.fromId(r.getOrNull(1).orEmpty()).id
+                flexSurface=FlexSurfaceFinish.fromId(r.getOrNull(2).orEmpty()).id
+                flexTitleFont=FlexTitleFont.fromId(r.getOrNull(3).orEmpty()).id
+                flexFrameStyle=FlexFrameStyle.fromId(r.getOrNull(4).orEmpty()).id
+                flexDotoHeaders=r.getOrNull(5)?.toBooleanStrictOrNull()?:true
+                flexAnatomyFinish=FlexAnatomyFinish.fromId(r.getOrNull(6).orEmpty()).id
+                flexAnatomyFibers=r.getOrNull(7)?.toBooleanStrictOrNull()?:true
+                flexAnatomyBuild=FlexAnatomyBuild.fromId(r.getOrNull(8).orEmpty()).id
+            }
+            "flexCardPrefs"->{
+                shareTemplate=r.getOrNull(1)?.takeIf{it.isNotBlank()}?:shareTemplate
+                shareLayout=r.getOrNull(2)?.takeIf{it.isNotBlank()}?:shareLayout
+                shareAccent=r.getOrNull(3)?.takeIf{it.isNotBlank()}?:"App"
+                shareFont=FlexTitleFont.fromId(r.getOrNull(4).orEmpty()).id
+                shareFrame=r.getOrNull(5)?.takeIf{it.isNotBlank()}?:"Editorial"
+                shareCardSurface=r.getOrNull(6)?.takeIf{it.isNotBlank()}?:"Obsidian"
+                shareBodyMapSide=r.getOrNull(7)?.takeIf{it.isNotBlank()}?:"Auto"
+                shareShowIdentity=r.getOrNull(8)?.toBooleanStrictOrNull()?:true
+                shareShowDate=r.getOrNull(9)?.toBooleanStrictOrNull()?:true
+                shareShowBreakdown=r.getOrNull(10)?.toBooleanStrictOrNull()?:true
+                shareShowDayCount=r.getOrNull(11)?.toBooleanStrictOrNull()?:false
+                shareShowRankBadge=r.getOrNull(12)?.toBooleanStrictOrNull()?:false
+                shareBrand=r.getOrNull(13)?.toBooleanStrictOrNull()?:true
+                shareXp=r.getOrNull(14)?.toBooleanStrictOrNull()?:false
+                shareCalories=r.getOrNull(15)?.toBooleanStrictOrNull()?:true
+                shareWhite=r.getOrNull(16)?.toBooleanStrictOrNull()?:true
+                shareCustomHeadline=r.getOrNull(17).orEmpty()
+                shareCustomCaption=r.getOrNull(18).orEmpty()
+                shareAnatomyStyle=r.getOrNull(19)?.takeIf{it.isNotBlank()}?:"App"
+                shareAnatomyBuild=r.getOrNull(20)?.takeIf{it.isNotBlank()}?:"App"
+                shareAnatomyFibers=r.getOrNull(21)?.toBooleanStrictOrNull()?:true
+                shareAnatomyScale=FlexAnatomyScale.fromId(r.getOrNull(22).orEmpty()).id
+                shareScrim=(r.getOrNull(23)?.toFloatOrNull()?.takeIf{it.isFinite()}?:0.25f).coerceIn(0f,0.9f)
+                shareAnatomyCustomMuscles=r.getOrNull(24)?.toBooleanStrictOrNull()?:false
+                shareCustomPrimaryMuscles.clear()
+                shareCustomPrimaryMuscles.addAll(r.getOrNull(25).orEmpty().split("|").mapNotNull{n->FlexMuscleRegion.entries.firstOrNull{it.name==n}})
+                shareCustomSecondaryMuscles.clear()
+                shareCustomSecondaryMuscles.addAll(r.getOrNull(26).orEmpty().split("|").mapNotNull{n->FlexMuscleRegion.entries.firstOrNull{it.name==n}})
+                shareOverlayAnchor=r.getOrNull(27)?.takeIf{it in setOf("Left","Right","Bottom","Off")}?:"Left"
+                sharePhotoFlipped=r.getOrNull(28)?.toBooleanStrictOrNull()?:false
+            }
+            "flexPreset"->{
+                if(r.size>=10){
+                    val pid=r[1].ifBlank{"user_${flexSavedPresets.size}"}
+                    if(flexSavedPresets.none{it.id==pid}){
+                        flexSavedPresets+=FlexStudioPreset(
+                            id=pid,
+                            name=r[2].ifBlank{"Custom Preset"},
+                            template=r[3].ifBlank{"Editorial"},
+                            layout=r[4].ifBlank{"Stacked"},
+                            accent=r[5].ifBlank{"App"},
+                            font=FlexTitleFont.fromId(r[6]).id,
+                            frame=r[7].ifBlank{"Editorial"},
+                            surface=r[8].ifBlank{"Obsidian"},
+                            bodyMapSide=r[9].ifBlank{"Auto"},
+                            showIdentity=r.getOrNull(10)?.toBooleanStrictOrNull()?:true,
+                            showDate=r.getOrNull(11)?.toBooleanStrictOrNull()?:true,
+                            showBreakdown=r.getOrNull(12)?.toBooleanStrictOrNull()?:true,
+                            showDayCount=r.getOrNull(13)?.toBooleanStrictOrNull()?:false,
+                            showRankBadge=r.getOrNull(14)?.toBooleanStrictOrNull()?:false,
+                            builtIn=false,
+                            anatomyStyle=r.getOrNull(15)?.takeIf{it.isNotBlank()}?:"App",
+                            anatomyScale=FlexAnatomyScale.fromId(r.getOrNull(16).orEmpty()).id
+                        )
+                    }
+                }
+            }
             "trackingPrefs"->{showPrevious=r[1].toBooleanStrict();countdown=r[2].toBooleanStrict();autoStartRest=r.getOrNull(3)?.toBooleanStrictOrNull()?:true;prefillPrevious=r.getOrNull(4)?.toBooleanStrictOrNull()?:false;weightUnit=normalizeWeightUnit(r.getOrNull(5)?:"lb")}
             "stepPrefs"->{
                 dailyStepGoal=r.getOrNull(1)?.toIntOrNull()?.coerceIn(1000,50000)?:8000
@@ -262,6 +356,7 @@ internal fun PrototypeState.restoreText(text:String):Boolean {
                 hideRouteEnds=r.getOrNull(2)?.toBooleanStrictOrNull()?:true
                 photoPrivate=r.getOrNull(3)?.toBooleanStrictOrNull()?:true
                 onlineMapTiles=r.getOrNull(4)?.toBooleanStrictOrNull()?:false
+                permissionsPrompted=r.getOrNull(5)?.toBooleanStrictOrNull()?:false
             }
             "photos"->{photos.clear();photos.addAll(r.drop(1).filter{it.isNotBlank()}.distinct())}
             "experiencePrefs"->{require(r.size==4);guidedView=r[1].toBooleanStrict();preferredMinutes=r[2].toInt();require(preferredMinutes in 1..180);setupCompleted=r[3].toBooleanStrict()}
@@ -342,6 +437,26 @@ internal fun PrototypeState.restoreText(text:String):Boolean {
                     }
                     savedActivities[idx]=savedActivities[idx].copy(routePoints=merged)
                 }
+            }
+            "hikeMeta"->{
+                val actId=r.getOrNull(1).orEmpty()
+                if(actId.isNotBlank()){
+                    val gain=r.getOrNull(2)?.toDoubleOrNull()?.takeIf{it.isFinite() && it>=0.0}?:0.0
+                    val loss=r.getOrNull(3)?.toDoubleOrNull()?.takeIf{it.isFinite() && it>=0.0}?:0.0
+                    val minE=r.getOrNull(4)?.toDoubleOrNull()?.takeIf{it.isFinite()}
+                    val maxE=r.getOrNull(5)?.toDoubleOrNull()?.takeIf{it.isFinite()}
+                    val avgG=r.getOrNull(6)?.toDoubleOrNull()?.takeIf{it.isFinite()}?:0.0
+                    val maxG=r.getOrNull(7)?.toDoubleOrNull()?.takeIf{it.isFinite()}?:0.0
+                    val vert=r.getOrNull(8)?.toDoubleOrNull()?.takeIf{it.isFinite()}?:0.0
+                    val src=r.getOrNull(9)?.let{runCatching{AltitudeSource.valueOf(it)}.getOrNull()}?:AltitudeSource.Unavailable
+                    val qual=r.getOrNull(10)?.let{runCatching{ElevationQuality.valueOf(it)}.getOrNull()}?:ElevationQuality.Unavailable
+                    activityHikeMeta[actId]=HikeTelemetryMeta(gain,loss,minE,maxE,avgG,maxG,vert,src,qual)
+                }
+            }
+            "workoutPhotos"->{
+                val wId=r.getOrNull(1).orEmpty()
+                val labels=r.drop(2).filter{it.isNotBlank()}.distinct()
+                if(wId.isNotBlank()&&labels.isNotEmpty()) workoutPhotoMap[wId]=labels
             }
             "active"->{workoutName=r[1];sessionSetCount=r[2].toInt().coerceIn(1,20);sessionReps=r[3].ifBlank{null};sessionSeconds=r[4].toInt().coerceAtLeast(0);workoutNotes=r[5];workoutSaved=r[6].toBooleanStrict();sessionPaused=true}
             "activeExercises"->{workoutExercises.clear();workoutExercises.addAll(r.drop(1))}
@@ -520,9 +635,23 @@ internal fun PrototypeState.restoreText(text:String):Boolean {
     }
     folkloreMeta.copyFrom(restored.folkloreMeta); folkloreMetaVersion++
     exerciseAthlete=restored.exerciseAthlete;exerciseAthleteCustom=restored.exerciseAthleteCustom
+    flexAccent=restored.flexAccent;flexSurface=restored.flexSurface;flexTitleFont=restored.flexTitleFont;flexFrameStyle=restored.flexFrameStyle;flexDotoHeaders=restored.flexDotoHeaders
+    flexAnatomyFinish=restored.flexAnatomyFinish;flexAnatomyFibers=restored.flexAnatomyFibers;flexAnatomyBuild=restored.flexAnatomyBuild
+    shareTemplate=restored.shareTemplate;shareLayout=restored.shareLayout;shareAccent=restored.shareAccent;shareFont=restored.shareFont;shareFrame=restored.shareFrame;shareCardSurface=restored.shareCardSurface;shareBodyMapSide=restored.shareBodyMapSide
+    shareAnatomyStyle=restored.shareAnatomyStyle;shareAnatomyBuild=restored.shareAnatomyBuild;shareAnatomyFibers=restored.shareAnatomyFibers;shareAnatomyScale=restored.shareAnatomyScale;shareScrim=restored.shareScrim
+    shareAnatomyCustomMuscles=restored.shareAnatomyCustomMuscles
+    shareCustomPrimaryMuscles.clear();shareCustomPrimaryMuscles.addAll(restored.shareCustomPrimaryMuscles)
+    shareCustomSecondaryMuscles.clear();shareCustomSecondaryMuscles.addAll(restored.shareCustomSecondaryMuscles)
+    shareShowIdentity=restored.shareShowIdentity;shareShowDate=restored.shareShowDate;shareShowBreakdown=restored.shareShowBreakdown;shareShowDayCount=restored.shareShowDayCount;shareShowRankBadge=restored.shareShowRankBadge
+    shareBrand=restored.shareBrand;shareXp=restored.shareXp;shareCalories=restored.shareCalories;shareWhite=restored.shareWhite;shareCustomHeadline=restored.shareCustomHeadline;shareCustomCaption=restored.shareCustomCaption
+    shareOverlayAnchor=restored.shareOverlayAnchor;sharePhotoFlipped=restored.sharePhotoFlipped
+    flexSavedPresets.clear();flexSavedPresets.addAll(restored.flexSavedPresets)
     dailyStepGoal=restored.dailyStepGoal;manualStepsDay=restored.manualStepsDay;manualStepsToday=restored.manualStepsToday
-    separateWarmups=restored.separateWarmups;hideRouteEnds=restored.hideRouteEnds;photoPrivate=restored.photoPrivate;onlineMapTiles=restored.onlineMapTiles
+    separateWarmups=restored.separateWarmups;hideRouteEnds=restored.hideRouteEnds;photoPrivate=restored.photoPrivate;onlineMapTiles=restored.onlineMapTiles;permissionsPrompted=restored.permissionsPrompted
     photos.clear();photos.addAll(restored.photos)
+    activityHikeMeta.clear();activityHikeMeta.putAll(restored.activityHikeMeta)
+    workoutPhotoMap.clear();workoutPhotoMap.putAll(restored.workoutPhotoMap)
+    pendingWorkoutPhotoLabels.clear()
     reducedMotion=restored.reducedMotion;showCharacter=restored.showCharacter;sound=restored.sound;haptics=restored.haptics;restSeconds=restored.restSeconds
     showPrevious=restored.showPrevious;countdown=restored.countdown;autoStartRest=restored.autoStartRest;prefillPrevious=restored.prefillPrevious;weightUnit=restored.weightUnit
     guidedView=restored.guidedView;preferredMinutes=restored.preferredMinutes;setupCompleted=restored.setupCompleted

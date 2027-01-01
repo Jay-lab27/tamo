@@ -2,9 +2,13 @@ package com.example.tamo.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.*
@@ -27,13 +31,15 @@ fun SettingsPage(screen: Screen,s: PrototypeState,n: Navigator) {
             Section("Personalization")
             GroupedPanel {
                 CompactRow("Update setup","Profile, goals, equipment and companion","profile"){s.beginRerunSetup();n.go(Route.Personal)}
-                CompactRow("Appearance","Theme · ${s.theme}","settings"){n.go(Route.Appearance)}
+                CompactRow("Appearance","${s.theme} · ${s.flexAccent} · ${s.flexTitleFont}","settings"){n.go(Route.Appearance)}
                 CompactRow("Notifications","Reminders & milestones","bell"){n.go(Route.Notifications)}
                 CompactRow("Accessibility","Motion, sound & readable layouts","you", divider = false){n.go(Route.Accessibility)}
             }
             ToggleRow("Show companion",s.showCharacter){s.showCharacter=it}
             Section("Your information")
+            val settingsPerms = LocalAppPermissions.current
             GroupedPanel {
+                CompactRow("App permissions", permissionSummaryLabel(settingsPerms), "lock") { n.go(Route.Health) }
                 CompactRow("Privacy","Routes, photographs & local data","lock"){n.go(Route.Privacy)}
                 CompactRow("Local account overview","Offline-first, no account required","profile"){n.go(Route.Account)}
                 CompactRow("Your local data","Review storage and reset this device","calendar", divider = false){n.go(Route.Data)}
@@ -50,21 +56,180 @@ fun SettingsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                 CompactRow("About TAMO","Train. Grow. Repeat.","level", divider = false){n.go(Route.About)}
             }
             Disclosure("More options"){
-                MenuRow("Sensors & health","GPS, hardware step sensor & device status","heart"){n.go(Route.Health)}
+                MenuRow("Permissions & sensors","Camera, gallery, GPS, step sensor & alerts","heart"){n.go(Route.Health)}
             }
         }
         Route.Appearance -> {
-            val stepsToday = s.effectiveStepsToday(LocalStepCounter.current.sensorStepsToday)
-            val goal = s.dailyStepGoal.coerceAtLeast(1)
-            Heading("Appearance","Current theme · ${s.theme}")
-            listOf("System" to "Follow device appearance","Light" to "Light background","Dark" to "Dark background").forEach{(a,b)->SelectOption(a,s.theme==a,b){s.theme=a}}
-            Panel{
-                Kicker("LIVE THEME PREVIEW")
-                Stat(number(stepsToday.toDouble()),"TODAY'S STEPS")
-                Progress((stepsToday.toFloat() / goal).coerceIn(0f, 1f))
+            val darkNow = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val flexStyle = LocalTamoFlexTheme.current
+            val mono = LocalTamoType.current.mono
+            val tamoType = LocalTamoType.current
+            Heading("Flex & Appearance", "${s.theme} · ${flexStyle.accent.label} · ${flexStyle.titleFont.label}")
+
+            // Live Interactive TAMO Flex Preview Card
+            Panel(dark = true, accent = true, tag = "LIVE AESTHETIC PREVIEW") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("DEC 30, 2026", fontFamily = mono, fontSize = 9.5.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    StatusPill(flexStyle.accent.label.uppercase(), active = true)
+                }
+                Text(
+                    "Push Day",
+                    fontFamily = flexStyle.titleFont.resolveFamily(tamoType),
+                    fontSize = if (flexStyle.titleFont == FlexTitleFont.Doto) 22.sp else 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Stat("48m 12s", "DURATION", modifier = Modifier.weight(1f))
+                    Stat("3,648", "VOLUME", "KG", modifier = Modifier.weight(1f))
+                    Stat("18", "SETS", modifier = Modifier.weight(0.75f))
+                }
+                DotDivider()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Barbell bench press", fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                    Text("1,440 KG", fontFamily = mono, fontSize = 11.5.sp, color = signalInk(), fontWeight = FontWeight.Bold)
+                }
             }
-            ToggleRow("Show companion",s.showCharacter,"Display companion on Home and You"){s.showCharacter=it}
-            ToggleRow("Reduced motion",s.reducedMotion,"Minimize screen transitions and idle motion"){s.reducedMotion=it}
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Kicker("BASE THEME MODE")
+                Chips(listOf("Dark", "Light", "System"), s.theme) { s.theme = it }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Kicker("FLEX ACCENT PALETTE", red = true)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlexAccentPalette.entries.forEach { pal ->
+                        val active = s.flexAccent == pal.id
+                        val dotColor = if (darkNow) pal.fillDark else pal.fillLight
+                        Row(
+                            Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(CircleShape)
+                                .background(if (active) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow)
+                                .border(if (active) 1.5.dp else 1.dp, if (active) dotColor else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                .clickable { s.flexAccent = pal.id }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(Modifier.size(14.dp).clip(CircleShape).background(dotColor).border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), CircleShape))
+                            Text(pal.label, fontFamily = mono, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Kicker("SURFACE FINISH")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlexSurfaceFinish.entries.forEach { fin ->
+                        val active = s.flexSurface == fin.id
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(flexTileShape())
+                                .background(if (active) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow)
+                                .border(if (active) 1.5.dp else 1.dp, if (active) flexStyle.accentFill else MaterialTheme.colorScheme.outlineVariant, flexTileShape())
+                                .clickable { s.flexSurface = fin.id }
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(14.dp).clip(CircleShape).background(if (darkNow) fin.darkCard else fin.lightCard).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                                Text(fin.label, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            Text(fin.subtitle, fontSize = 10.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Kicker("DISPLAY TYPOGRAPHY")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlexTitleFont.entries.forEach { tf ->
+                        val active = s.flexTitleFont == tf.id
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(flexTileShape())
+                                .background(if (active) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow)
+                                .border(if (active) 1.5.dp else 1.dp, if (active) flexStyle.accentFill else MaterialTheme.colorScheme.outlineVariant, flexTileShape())
+                                .clickable { s.flexTitleFont = tf.id }
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("Aa", fontFamily = tf.resolveFamily(tamoType), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (active) signalInk() else MaterialTheme.colorScheme.onSurface)
+                            Text(tf.label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Kicker("CARD FRAME GEOMETRY")
+                Chips(FlexFrameStyle.entries.map { it.label }, flexStyle.frameStyle.label) { picked ->
+                    FlexFrameStyle.entries.firstOrNull { it.label == picked }?.let { s.flexFrameStyle = it.id }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Kicker("ANATOMICAL MUSCLE DIAGRAM", red = true)
+                Text("Customize how Front & Back muscle diagrams look across Flex Portfolio, Rank, and Stickers.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Chips(FlexAnatomyBuild.entries.map { it.label }, flexStyle.anatomyBuild.label) { picked ->
+                    FlexAnatomyBuild.entries.firstOrNull { it.label == picked }?.let { s.flexAnatomyBuild = it.id }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlexAnatomyFinish.entries.forEach { fin ->
+                        val active = s.flexAnatomyFinish == fin.id
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(flexTileShape())
+                                .background(if (active) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow)
+                                .border(if (active) 1.5.dp else 1.dp, if (active) flexStyle.accentFill else MaterialTheme.colorScheme.outlineVariant, flexTileShape())
+                                .clickable { s.flexAnatomyFinish = fin.id }
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(fin.label, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = if (active) signalInk() else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                            Text(fin.subtitle, fontSize = 10.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        }
+                    }
+                }
+            }
+
+            ToggleRow("Muscle fiber striations", s.flexAnatomyFibers, "Render anatomical fiber detail lines inside muscles") { s.flexAnatomyFibers = it }
+
+            val appearanceFemale = s.exerciseAthlete == ExerciseAthleteVariant.Female || s.gender.equals("Female", ignoreCase = true)
+            var previewSelectedRegion by remember { mutableStateOf(FlexMuscleRegion.Chest) }
+            AnatomicalDualBodyMapCard(
+                title = "LIVE ANATOMY PREVIEW",
+                subtitleTag = "[ ${flexStyle.anatomyFinish.label.uppercase()} · ${flexStyle.anatomyBuild.label.uppercase()} ]",
+                caption = "Tap any muscle to inspect · updates Rank, Workouts & Studio defaults.",
+                female = flexStyle.anatomyBuild.resolveFemale(appearanceFemale),
+                mode = MuscleMapVisualMode.PrimarySecondary,
+                visualState = AnatomicalMuscleVisualState(
+                    primaryRegions = setOf(FlexMuscleRegion.Chest, FlexMuscleRegion.Glutes, FlexMuscleRegion.Quadriceps),
+                    secondaryRegions = setOf(FlexMuscleRegion.Shoulders, FlexMuscleRegion.Abs, FlexMuscleRegion.Back, FlexMuscleRegion.Arms)
+                ),
+                selectedRegion = previewSelectedRegion,
+                highlightPrimaryRed = true,
+                darkCard = darkNow,
+                anatomyFinish = flexStyle.anatomyFinish,
+                showStriations = flexStyle.anatomyFibers,
+                buildOverride = flexStyle.anatomyBuild,
+                onSelectRegion = { reg, _ -> previewSelectedRegion = reg }
+            )
+
+            ToggleRow("Dot-matrix headlines", s.flexDotoHeaders, "Use Doto pixel typography on screen headers") { s.flexDotoHeaders = it }
+            ToggleRow("Show companion", s.showCharacter, "Display companion on Home and You") { s.showCharacter = it }
+            ToggleRow("Reduced motion", s.reducedMotion, "Minimize screen transitions and idle motion") { s.reducedMotion = it }
+
+            Primary("Open TAMO / FLEX Card Studio", signal = true) {
+                s.applyFlexTodayAuto()
+                n.go(Route.Share)
+            }
         }
         Route.Units -> {
             Heading("Measurement units","Choose profile units and workout weights separately.")
@@ -252,7 +417,10 @@ fun SettingsPage(screen: Screen,s: PrototypeState,n: Navigator) {
         Route.Health -> {
             val stepCounter = LocalStepCounter.current
             val tracker = LocalLocationTracker.current
-            Heading("Sensors & health.","Device sensors active locally on this phone.")
+            val appPermissions = LocalAppPermissions.current
+            Heading("Permissions & sensors.","Manage Camera, Gallery, Location, Steps, and Alerts locally on this device.")
+            AppPermissionsSection(permissions = appPermissions)
+            Section("Live device sensors")
             Panel {
                 Kicker("LOCATION / GPS", red = tracker.permissionGranted)
                 Text(if (tracker.supported) tracker.statusText else "Location hardware unavailable", fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -438,7 +606,6 @@ fun SettingsPage(screen: Screen,s: PrototypeState,n: Navigator) {
             Section("Technology");Text("Kotlin & kotlinx.coroutines / kotlinx.serialization (JetBrains) · Apache 2.0\nCompose Multiplatform & Material3 (JetBrains) · Apache 2.0\nAndroidX Core, Activity, Lifecycle, Window, ProfileInstaller (AOSP) · Apache 2.0\nosmdroid 6.1.20 · Apache 2.0 (Optional online map tiles © Esri, OpenStreetMap contributors)\nllama.cpp / GGML · MIT License (on-device Android Tamo AI runtime)\nQwen2.5-0.5B-Instruct · Alibaba Cloud Qwen Team · Apache 2.0 (on-device AI model)",lineHeight=22.sp)
             Section("Artwork & typography");Text("TAMO tamaraw mark, icons, and 3D/pixel graphics are bundled with TAMO. Inter, Space Grotesk, Doto, and IBM Plex Mono are bundled under the SIL Open Font License 1.1.",lineHeight=22.sp)
             MenuRow("Font licenses","Read the bundled font notices","calendar"){n.go(Route.Legal,"Font licenses")}
-            Section("Sample photography");Text("Sample gym photograph by Victor Freitas (@victorfreitas) on Unsplash (Unsplash License).",fontSize=13.sp)
         }
         else -> {Heading("TAMO");Text("Train. Grow. Repeat.");Secondary("Back to home"){n.root(Route.Home)}}
     }

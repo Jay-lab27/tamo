@@ -75,4 +75,41 @@ class PixelCharacterTest {
         assertFalse(starter.copy(costume = CostumeStyle.AshenWarden, helmetVisible = true).allowsEyeBlink())
         assertTrue(starter.copy(costume = CostumeStyle.AshenWarden, helmetVisible = false).allowsEyeBlink())
     }
+
+    @Test fun directionalRunTurnsHeadAndStridesRigidlyLeftAndRight() {
+        val atlas = atlas()
+        val mesh = buildPixelCharacterMesh(atlas.pixels(characterSlices(CharacterAppearance.starter(CharacterType.Male))))
+        fun settleDirectional(lookX: Float): FloatArray {
+            val anim = CharacterAnimator()
+            var pose = FloatArray(160)
+            for (s in 1..45) pose = anim.sample(s / 60f, 1f / 60f, CharacterMotion.Run, s / 60f, false, lookX = lookX, lookY = 0f)
+            return pose
+        }
+        val rightPose = settleDirectional(1f)
+        val leftPose = settleDirectional(-1f)
+        // Rigid bone columns remain normalized even with directional side lean & 2D scissor stride
+        for (pose in listOf(rightPose, leftPose)) {
+            for (b in 0..9) for (c in 0..2) {
+                val off = b * 16 + c * 4
+                val len = kotlin.math.sqrt(pose[off] * pose[off] + pose[off + 1] * pose[off + 1] + pose[off + 2] * pose[off + 2])
+                assertTrue(kotlin.math.abs(len - 1f) < 0.0001f, "Bone $b column $c must stay unit-length rigid")
+            }
+        }
+        // Head & torso must remain proud and upright (no bowed head or bent-over spine)
+        assertTrue(kotlin.math.abs(rightPose[0 * 16 + 1]) < 0.04f && kotlin.math.abs(leftPose[0 * 16 + 1]) < 0.04f,
+            "Head must stay level without bowing: right=${rightPose[1]}, left=${leftPose[1]}")
+        assertTrue(kotlin.math.abs(rightPose[1 * 16 + 1]) < 0.04f && kotlin.math.abs(leftPose[1 * 16 + 1]) < 0.04f,
+            "Torso must remain upright without hunching: right=${rightPose[17]}, left=${leftPose[17]}")
+        // Forearms & calves maintain opposite directional bend angles between left & right runs
+        assertTrue(rightPose[6 * 16 + 1] > 0.1f && leftPose[6 * 16 + 1] < -0.1f,
+            "Arm pump must mirror cleanly between right (${rightPose[6 * 16 + 1]}) and left (${leftPose[6 * 16 + 1]})")
+
+        val rightPos = pixelCharacterPositions(mesh, CharacterAnimator().sample(0f, 1f, CharacterMotion.Idle, 1f, false, lookX = 1f, lookY = 0f), 400, 560, lookX = 1f, lookY = 0f)
+        val leftPos = pixelCharacterPositions(mesh, CharacterAnimator().sample(0f, 1f, CharacterMotion.Idle, 1f, false, lookX = -1f, lookY = 0f), 400, 560, lookX = -1f, lookY = 0f)
+        val centerIndices = mesh.bones.indices.filter { i -> mesh.bones[i] == 0 && kotlin.math.abs(mesh.xy[i * 2]) < 0.1f }
+        assertTrue(centerIndices.isNotEmpty())
+        val meanRightX = centerIndices.map { rightPos[it * 2] }.average()
+        val meanLeftX = centerIndices.map { leftPos[it * 2] }.average()
+        assertTrue(meanRightX > meanLeftX + 10.0, "3/4 head turn must shift face features noticeably right ($meanRightX) vs left ($meanLeftX)")
+    }
 }

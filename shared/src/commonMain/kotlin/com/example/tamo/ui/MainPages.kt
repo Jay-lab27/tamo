@@ -124,7 +124,7 @@ fun HomeDashboard(s: PrototypeState, n: Navigator) {
                                 .weight(1f)
                                 .height(6.dp)
                                 .clip(CircleShape)
-                                .background(if (filled) Signal else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                                .background(if (filled) flexAccentFill() else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                         )
                     }
                 }
@@ -137,15 +137,17 @@ fun HomeDashboard(s: PrototypeState, n: Navigator) {
     // 2x2 Nothing OS Weekly Telemetry Matrix with dotted kcal divider
     @Composable
     fun TelemetryCell(label: String, value: String, unit: String = "", modifier: Modifier = Modifier) {
+        val flexStyle = LocalTamoFlexTheme.current
+        val tamoType = LocalTamoType.current
         Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, fontFamily = LocalTamoType.current.mono, fontSize = 9.sp, letterSpacing = 1.1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, fontFamily = tamoType.mono, fontSize = 9.sp, letterSpacing = 1.1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(value, fontFamily = LocalTamoType.current.heading, fontWeight = FontWeight.Bold, fontSize = 19.sp, letterSpacing = (-0.4).sp, style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(value, fontFamily = flexStyle.headingFont(tamoType), fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = (-0.3).sp, style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 if (unit.isNotBlank()) Text(" $unit", modifier = Modifier.padding(bottom = 1.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
-    Panel(Modifier.clickable { n.go(Route.Stats) }, compact = true) {
+    Panel(Modifier.clickable { n.go(Route.Stats) }, dark = true, compact = true) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Kicker("PAST 7 DAYS · FLEX", red = true)
             Text("OPEN FLEX →", fontFamily = LocalTamoType.current.mono, fontSize = 9.5.sp, letterSpacing = 1.sp, color = signalInk())
@@ -471,8 +473,16 @@ fun MainPage(route: Route,s: PrototypeState,n: Navigator, screenArg: String = ""
                         }
                     }
                 }
+                BentoTile(
+                    title = "Hiking & Elevation",
+                    subtitle = "Outdoor GPS trail route, altitude climb, gradient & elevation profile",
+                    icon = "route",
+                    badge = "OUTDOOR",
+                    accent = true,
+                    modifier = Modifier.fillMaxWidth()
+                ) { n.go(Route.ActivityPrep, "Hiking") }
             }
-            val extraActs = ActivityDefinitions.drop(4)
+            val extraActs = ActivityDefinitions.drop(4).filter { it.name != "Hiking" }
             if(extraActs.isNotEmpty()) Disclosure("More activities (${extraActs.size})") {
                 extraActs.forEach{a->MenuRow(a.name,if(a.metric==ActivityMetric.Time)"Time and notes" else "Timer + ${a.metric.label.lowercase()} (${a.metric.unit})",if(a.name=="Cycling")"cycle" else "move","Prep"){n.go(Route.ActivityPrep,a.name)}}
             }
@@ -481,11 +491,7 @@ fun MainPage(route: Route,s: PrototypeState,n: Navigator, screenArg: String = ""
                 CompactRow("Trail flex story","Photo, stats & trail outline","share"){
                     val latestAct = s.savedActivities.firstOrNull()
                     val realRoute = latestAct?.routePoints?.takeIf { it.size >= 2 }?.let { ShareRoute(listOf(it)) }
-                    s.shareSource="Outdoor activity";s.shareSessionId=latestAct?.id.orEmpty()
-                    s.shareRoute=realRoute
-                    s.shareRouteVisible=realRoute != null
-                    s.shareTemplateEnabled = true
-                    if (realRoute != null) s.shareLayout = "Grid"
+                    s.prepareFlexShare("Outdoor activity", latestAct?.id.orEmpty(), realRoute)
                     n.go(Route.Share)
                 }
                 CompactRow("Add activity manually","Log a completed session","plus", divider = false){n.go(Route.ManualActivity)}
@@ -523,7 +529,7 @@ fun YouDashboard(s: PrototypeState, n: Navigator) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DotValue("LVL.${s.level.toString().padStart(2,'0')}", fontSize = 24.sp)
                 Text("${s.xp} / ${s.xpTarget} XP", fontFamily = LocalTamoType.current.mono, fontSize = 11.sp, style = TextStyle(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Progress(s.xp/s.xpTarget.toFloat())
+                Progress((s.xp / s.xpTarget.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${s.coins} coins", fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, color = signalInk())
                     if (s.unspentStatPoints > 0) {
@@ -545,6 +551,21 @@ fun YouDashboard(s: PrototypeState, n: Navigator) {
         }
     }
     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Primary("Edit character",Modifier.weight(1f)){n.go(Route.Character)};Secondary("Wardrobe",Modifier.weight(1f)){n.go(Route.Wardrobe)}}
+    val currentRank = remember(s.savedWorkouts.size, s.savedActivities.size, s.unlockedAchievements.size, s.level) { s.computeTamoRank() }
+    Panel(Modifier.clickable { n.go(Route.Rank) }, dark = true, accent = true) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TamoRankEmblem(currentRank.tier, currentRank.division, size = 54.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Kicker("FITNESS RANK", red = true)
+                    Text("${currentRank.totalScore}/1000 PTS", fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, color = currentRank.tier.accentColor)
+                }
+                Text(currentRank.displayTitle, fontFamily = LocalTamoType.current.heading, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = currentRank.tier.accentColor)
+                Progress(currentRank.tierProgress)
+                Text("${currentRank.pointsToNextTier} pts to ${currentRank.nextRankLabel} · Tap for Rank Calculator & Muscle Map →", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
     Section("Hub", index = "01")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -554,12 +575,7 @@ fun YouDashboard(s: PrototypeState, n: Navigator) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BentoTile("Achievements", "${s.unlockedAchievements.size} / ${AchievementCatalog.size} unlocked · ${s.achievementCompletionPercent()}%", "award", modifier = Modifier.weight(1f).fillMaxHeight()) { n.go(Route.Achievements) }
             BentoTile("Flex Cards", "Shareable cards & stickers", "share", badge = "STUDIO", modifier = Modifier.weight(1f).fillMaxHeight()) {
-                s.shareSource = "Workout"
-                s.shareCharacter = true
-                s.shareTemplateEnabled = true
-                s.shareRoute = null
-                s.shareRouteVisible = false
-                if (s.sharePhoto == null) s.shareTemplate = "Black + red"
+                s.prepareFlexShare("Workout")
                 n.go(Route.Share)
             }
         }
@@ -628,16 +644,62 @@ fun RoutineRow(r: Routine, statusNote: String = "", onClick: ()->Unit) {
 fun SessionRow(session: Session,onClick: ()->Unit) {
     MenuRow((if(session.sample)"Sample · " else "")+session.title,"${session.date}\n${session.detail}",if(session.kind=="Workout")"train" else "route",session.value,onClick)
 }
+enum class CalendarDayCategory(val shortCode: String, val label: String, val color: Color) {
+    Strength("W", "Strength", Color(0xFFD71921)),
+    Hiking("H", "Hiking", Color(0xFFE0A938)),
+    Running("R", "Run / Jog", Color(0xFF38BDF8)),
+    Cardio("M", "Walk / Move", Color(0xFF34D399)),
+    Rest("·", "Rest & Recovery", Color(0xFF8A8A96))
+}
+
 @Composable
-fun ActivityCalendar(empty: Boolean=false,dates:List<Long> = emptyList(), onDaySelected: ((Int?) -> Unit)? = null) {
-    val todayNum = dayNumber(localDay())
-    var selectedAge by remember{mutableStateOf<Int?>(null)}
-    val counts=if(empty)emptyMap() else dates.filter{it>0}.groupingBy{todayNum - dayNumber(localDay(it))}.eachCount()
+fun ActivityCalendar(
+    empty: Boolean = false,
+    dates: List<Long> = emptyList(),
+    workouts: List<SavedWorkout> = emptyList(),
+    activities: List<SavedActivity> = emptyList(),
+    plans: List<PlannedSession> = emptyList(),
+    onDaySelected: ((Int?) -> Unit)? = null
+) {
+    val todayDay = localDay()
+    val todayNum = dayNumber(todayDay)
+    var selectedAge by remember { mutableStateOf<Int?>(null) }
+    val counts = if (empty) emptyMap() else dates.filter { it > 0 }.groupingBy { todayNum - dayNumber(localDay(it)) }.eachCount()
+
+    val categoriesByAge = remember(empty, workouts.size, activities.size, plans.size, todayNum) {
+        if (empty) emptyMap()
+        else {
+            val map = HashMap<Int, LinkedHashSet<CalendarDayCategory>>()
+            workouts.filter { it.timestamp > 0L }.forEach { w ->
+                val age = todayNum - dayNumber(localDay(w.timestamp))
+                if (age in 0..27) map.getOrPut(age) { linkedSetOf() }.add(CalendarDayCategory.Strength)
+            }
+            activities.filter { it.timestamp > 0L }.forEach { a ->
+                val age = todayNum - dayNumber(localDay(a.timestamp))
+                if (age in 0..27) {
+                    val cat = when (a.type) {
+                        "Hiking" -> CalendarDayCategory.Hiking
+                        "Running", "Jogging" -> CalendarDayCategory.Running
+                        else -> CalendarDayCategory.Cardio
+                    }
+                    map.getOrPut(age) { linkedSetOf() }.add(cat)
+                }
+            }
+            plans.filter { it.kind == PlanKind.Rest && validDay(it.day) }.forEach { p ->
+                val age = todayNum - dayNumber(p.day)
+                if (age in 0..27 && map[age].isNullOrEmpty()) {
+                    map.getOrPut(age) { linkedSetOf() }.add(CalendarDayCategory.Rest)
+                }
+            }
+            map
+        }
+    }
+
     val reduced = LocalReducedMotion.current
     val dur = TamoMotion.duration(TamoMotion.FastMs, reduced)
     Panel(compact = true) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Kicker("PAST 28 DAYS / SAVED SESSIONS")
+            Kicker("UNIFIED CALENDAR · 28D")
             if (selectedAge != null && onDaySelected != null) {
                 Box(
                     Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable { selectedAge = null; onDaySelected(null) }.padding(horizontal = 12.dp),
@@ -647,64 +709,94 @@ fun ActivityCalendar(empty: Boolean=false,dates:List<Long> = emptyList(), onDayS
                 }
             }
         }
-        Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
-            repeat(4){week->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){repeat(7){column->
-                val index=week*7+column;val age=27-index;val count=counts[age]?:0
-                val isSelected=selectedAge==age
-                val bg by animateColorAsState(
-                    when {
-                        count >= 2 -> Signal.copy(alpha = 0.34f)
-                        count > 0 -> Signal.copy(alpha = 0.22f)
-                        else -> MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    tween(dur),
-                    label = "cal_bg"
-                )
-                val border by animateColorAsState(
-                    when {
-                        isSelected -> MaterialTheme.colorScheme.onSurface
-                        count > 0 -> Signal.copy(alpha = 0.65f)
-                        age == 0 -> MaterialTheme.colorScheme.outline
-                        else -> MaterialTheme.colorScheme.outlineVariant
-                    },
-                    tween(dur),
-                    label = "cal_border"
-                )
-                val dayLabel = if (age == 0) "Now" else "${age}d"
-                Box(
-                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp))
-                        .background(bg).border(if (isSelected) 2.dp else 1.dp, border, RoundedCornerShape(10.dp)).clickable{
-                            val next = if (isSelected && onDaySelected != null) null else age
-                            selectedAge = next
-                            onDaySelected?.invoke(next)
-                        },
-                    contentAlignment=Alignment.Center
-                ){
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            dayLabel,
-                            fontFamily=LocalTamoType.current.mono,
-                            fontSize=9.5.sp,
-                            maxLines=1,
-                            softWrap=false,
-                            fontWeight=if(isSelected || count>0 || age==0) FontWeight.Bold else FontWeight.Normal,
-                            color=if(count>0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(4) { week ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    repeat(7) { column ->
+                        val index = week * 7 + column
+                        val age = 27 - index
+                        val count = counts[age] ?: 0
+                        val cats = categoriesByAge[age].orEmpty()
+                        val isRest = CalendarDayCategory.Rest in cats && count == 0
+                        val primaryColor = cats.firstOrNull()?.color ?: Signal
+                        val isSelected = selectedAge == age
+                        val bg by animateColorAsState(
+                            when {
+                                count >= 2 -> primaryColor.copy(alpha = 0.30f)
+                                count > 0 -> primaryColor.copy(alpha = 0.19f)
+                                isRest -> Color(0xFF8A8A96).copy(alpha = 0.10f)
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            tween(dur),
+                            label = "cal_bg"
                         )
-                        if (count > 0) {
-                            Box(Modifier.size(4.dp).clip(CircleShape).background(Signal))
+                        val border by animateColorAsState(
+                            when {
+                                isSelected -> MaterialTheme.colorScheme.onSurface
+                                count > 0 -> primaryColor.copy(alpha = 0.65f)
+                                isRest -> Color(0xFF8A8A96).copy(alpha = 0.4f)
+                                age == 0 -> MaterialTheme.colorScheme.outline
+                                else -> MaterialTheme.colorScheme.outlineVariant
+                            },
+                            tween(dur),
+                            label = "cal_border"
+                        )
+                        val dayLabel = if (age == 0) "Now" else "${age}d"
+                        Box(
+                            Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp))
+                                .background(bg).border(if (isSelected) 2.dp else 1.dp, border, RoundedCornerShape(10.dp)).clickable {
+                                    val next = if (isSelected && onDaySelected != null) null else age
+                                    selectedAge = next
+                                    onDaySelected?.invoke(next)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    dayLabel,
+                                    fontFamily = LocalTamoType.current.mono,
+                                    fontSize = 9.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    fontWeight = if (isSelected || count > 0 || age == 0) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (count > 0 || isRest) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (cats.isNotEmpty()) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        cats.take(3).forEach { cat ->
+                                            Box(Modifier.size(4.5.dp).clip(CircleShape).background(cat.color))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }}}
+            }
+        }
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            CalendarDayCategory.entries.forEach { cat ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(cat.color))
+                    Text(cat.label, fontFamily = LocalTamoType.current.mono, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         val activeAge = selectedAge ?: 0
-        val count=counts[activeAge]?:0
+        val count = counts[activeAge] ?: 0
+        val activeCats = categoriesByAge[activeAge].orEmpty()
         val label = when {
-            selectedAge == null -> "Tap a day to inspect or filter"
+            selectedAge == null -> "Tap a day to inspect workouts, trails & rest"
             activeAge == 0 -> "Today"
             activeAge == 1 -> "Yesterday"
             else -> "$activeAge days ago"
         }
-        Text("$label · $count saved ${if(count==1)"session" else "sessions"}",fontFamily=LocalTamoType.current.mono,fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        val summarySuffix = when {
+            count > 0 -> "$count saved ${if (count == 1) "session" else "sessions"} (${activeCats.joinToString(", ") { it.label }})"
+            CalendarDayCategory.Rest in activeCats -> "Scheduled rest & recovery day"
+            else -> "0 sessions · recovery / open day"
+        }
+        Text("$label · $summarySuffix", fontFamily = LocalTamoType.current.mono, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

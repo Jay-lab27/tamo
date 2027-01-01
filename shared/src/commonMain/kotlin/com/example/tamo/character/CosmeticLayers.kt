@@ -35,6 +35,12 @@ private fun resource(value:CostumeStyle,female:Boolean):DrawableResource?=when(v
     CostumeStyle.DuskRonin->if(female)Res.drawable.cos_costume_duskronin_female else Res.drawable.cos_costume_duskronin_male
     CostumeStyle.Frostgrave->if(female)Res.drawable.cos_costume_frostgrave_female else Res.drawable.cos_costume_frostgrave_male
     CostumeStyle.Dawnrelic->if(female)Res.drawable.cos_costume_dawnrelic_female else Res.drawable.cos_costume_dawnrelic_male
+    CostumeStyle.VisayanPintado->if(female)Res.drawable.cos_costume_visayanpintado_female else Res.drawable.cos_costume_visayanpintado_male
+    CostumeStyle.HighlandKalasag->if(female)Res.drawable.cos_costume_highlandkalasag_female else Res.drawable.cos_costume_highlandkalasag_male
+    CostumeStyle.TagalogMaginoo->if(female)Res.drawable.cos_costume_tagalogmaginoo_female else Res.drawable.cos_costume_tagalogmaginoo_male
+    CostumeStyle.LanaoLangkit->if(female)Res.drawable.cos_costume_lanaolangkit_female else Res.drawable.cos_costume_lanaolangkit_male
+    CostumeStyle.TboliDreamweaver->if(female)Res.drawable.cos_costume_tbolidreamweaver_female else Res.drawable.cos_costume_tbolidreamweaver_male
+    CostumeStyle.LakanBukangLiwayway->if(female)Res.drawable.cos_costume_lakanbukangliwayway_female else Res.drawable.cos_costume_lakanbukangliwayway_male
 
     CostumeStyle.Santa->if(female)Res.drawable.cos_costume_santa_female else Res.drawable.cos_costume_santa_male
     CostumeStyle.Elf->if(female)Res.drawable.cos_costume_elf_female else Res.drawable.cos_costume_elf_male
@@ -89,12 +95,16 @@ private fun resource(value:ShopShoes):DrawableResource?=when(value){
     ShopShoes.Boots->Res.drawable.cos_shoes_boots
     ShopShoes.Flame->Res.drawable.cos_shoes_flame
     ShopShoes.Crystal->Res.drawable.cos_shoes_crystal
+    ShopShoes.Sandals->Res.drawable.cos_shoes_sandals
 }
 private fun resource(value:Headwear):DrawableResource?=when(value){
     Headwear.None->null
     Headwear.RustedHelm->Res.drawable.cos_hat_rustedhelm
     Headwear.PilgrimHood->Res.drawable.cos_hat_pilgrimhood
     Headwear.HollowCirclet->Res.drawable.cos_hat_hollowcirclet
+    Headwear.PutongCrimson->Res.drawable.cos_hat_putongcrimson
+    Headwear.PisSiyabit->Res.drawable.cos_hat_pissiyabit
+    Headwear.SinagCrown->Res.drawable.cos_hat_sinagcrown
 
     Headwear.SignalBand->Res.drawable.cos_hat_signalband
     Headwear.Beanie->Res.drawable.cos_hat_beanie
@@ -127,6 +137,9 @@ private fun resource(value:BackWear):DrawableResource?=when(value){
     BackWear.CinderMantle->Res.drawable.cos_back_cindermantle
     BackWear.MossCloak->Res.drawable.cos_back_mosscloak
     BackWear.IvoryCape->Res.drawable.cos_back_ivorycape
+    BackWear.Alampay->Res.drawable.cos_back_alampay
+    BackWear.Kalasag->Res.drawable.cos_back_kalasag
+    BackWear.Kampilan->Res.drawable.cos_back_kampilan
 
     BackWear.Cape->Res.drawable.cos_back_cape
     BackWear.BatWings->Res.drawable.cos_back_batwings
@@ -170,6 +183,8 @@ internal fun BoxScope.AnimatedAuraLayer(aura: CharacterAura, animated: Boolean =
         CharacterAura.Champion->Color(0xFFBD9854)
         CharacterAura.Ashfall->Color(0xFFADA08A)
         CharacterAura.Wisp->Color(0xFF8CAEB8)
+        CharacterAura.Fireflies->Color(0xFFAEEB4B)
+        CharacterAura.Sinag->Color(0xFFE4B852)
         CharacterAura.None->Color.Transparent
     }
     val secondaryColor=if(aura==CharacterAura.None)Color.Transparent else Color.White
@@ -277,6 +292,39 @@ internal fun BoxScope.AnimatedAuraLayer(aura: CharacterAura, animated: Boolean =
                     drawStarFlare(secondaryColor.copy(alpha = (1f - p).coerceIn(0f, 1f)), Offset(px, py), unit * 1.4f)
                 }
             }
+            CharacterAura.Sinag -> {
+                // Rotating pre-colonial eight-rayed solar mandala behind the warrior + golden incense sparks
+                val rayStroke = Stroke(width = (unit * 0.82f).coerceAtLeast(1.8f), cap = StrokeCap.Round)
+                for (i in 0..7) {
+                    val a = cycle * PI * 2.0 + (i / 8.0) * PI * 2.0
+                    val inner = size.minDimension * 0.20f
+                    val outer = size.minDimension * (0.43f + 0.07f * pulse)
+                    drawLine(
+                        primaryColor.copy(alpha = 0.34f + 0.26f * pulse),
+                        Offset(cx + cos(a).toFloat() * inner, cy + sin(a).toFloat() * inner),
+                        Offset(cx + cos(a).toFloat() * outer, cy + sin(a).toFloat() * outer),
+                        strokeWidth = rayStroke.width
+                    )
+                }
+                for (i in 0..6) {
+                    val p = (cycle + i * 0.142f) % 1f
+                    val px = cx + cos(i * 1.65).toFloat() * size.width * 0.28f
+                    val py = size.height * (0.86f - p * 0.74f)
+                    drawStarFlare(secondaryColor.copy(alpha = (1f - p).coerceIn(0f, 1f)), Offset(px, py), unit * 1.35f)
+                }
+            }
+            CharacterAura.Fireflies -> {
+                // Gently bobbing balete grove fireflies & warm chartreuse-gold embers
+                val spots = listOf(0.18f to 0.28f, 0.82f to 0.25f, 0.16f to 0.56f, 0.84f to 0.54f, 0.22f to 0.80f, 0.78f to 0.78f)
+                spots.forEachIndexed { i, (sx, sy) ->
+                    val ph = ((cycle + i * 0.166f) % 1f) * PI * 2.0
+                    val px = size.width * sx + sin(ph).toFloat() * unit * 1.6f
+                    val py = size.height * sy + cos(ph * 1.2).toFloat() * unit * 2.0f
+                    val glow = (0.42f + 0.58f * ((sin(ph * 2.0) + 1.0) * 0.5).toFloat()).coerceIn(0f, 1f)
+                    drawCircle(primaryColor.copy(alpha = 0.45f * glow), unit * 1.85f, Offset(px, py))
+                    drawCircle(secondaryColor.copy(alpha = glow), unit * 0.75f, Offset(px, py))
+                }
+            }
             CharacterAura.Wisp -> {
                 // Gently floating spirit wisps breathing beside the character
                 val anchors = listOf(0.22f to 0.36f, 0.78f to 0.34f, 0.20f to 0.64f, 0.80f to 0.62f)
@@ -339,6 +387,8 @@ private fun resource(value:CharacterAura):DrawableResource?=when(value){
     CharacterAura.None->null
     CharacterAura.Ashfall->Res.drawable.cos_aura_ashfall
     CharacterAura.Wisp->Res.drawable.cos_aura_wisp
+    CharacterAura.Fireflies->Res.drawable.cos_aura_fireflies
+    CharacterAura.Sinag->Res.drawable.cos_aura_sinag
 
     CharacterAura.Ember->Res.drawable.cos_aura_ember
     CharacterAura.Frost->Res.drawable.cos_aura_frost
@@ -357,6 +407,12 @@ internal fun cosmeticBackLayers(a:CharacterAppearance, layer:(DrawableResource, 
         CostumeStyle.DuskRonin->emit(Res.drawable.cos_armorback_duskronin)
         CostumeStyle.Frostgrave->emit(Res.drawable.cos_armorback_frostgrave)
         CostumeStyle.Dawnrelic->emit(Res.drawable.cos_armorback_dawnrelic)
+        CostumeStyle.VisayanPintado->emit(Res.drawable.cos_armorback_visayanpintado)
+        CostumeStyle.HighlandKalasag->emit(Res.drawable.cos_armorback_highlandkalasag)
+        CostumeStyle.TagalogMaginoo->emit(Res.drawable.cos_armorback_tagalogmaginoo)
+        CostumeStyle.LanaoLangkit->emit(Res.drawable.cos_armorback_lanaolangkit)
+        CostumeStyle.TboliDreamweaver->emit(Res.drawable.cos_armorback_tbolidreamweaver)
+        CostumeStyle.LakanBukangLiwayway->emit(Res.drawable.cos_armorback_lakanbukangliwayway)
         else->Unit
     }
     resource(a.backWear)?.let{emit(it)}
@@ -370,6 +426,7 @@ internal fun cosmeticClothingLayers(a:CharacterAppearance, layer:(DrawableResour
 }
 internal fun cosmeticFrontLayers(a:CharacterAppearance, layer:(DrawableResource, Color?, Float)->Unit){
     fun emit(resource:DrawableResource) = layer(resource, null, 0f)
+    val female=a.type==CharacterType.Female
     resource(a.faceWear)?.let{emit(it)}
     val armorHelm=if(a.helmetVisible)when(a.costume){
         CostumeStyle.AshenWarden->Res.drawable.cos_armorhelm_ashenwarden
@@ -378,6 +435,12 @@ internal fun cosmeticFrontLayers(a:CharacterAppearance, layer:(DrawableResource,
         CostumeStyle.DuskRonin->Res.drawable.cos_armorhelm_duskronin
         CostumeStyle.Frostgrave->Res.drawable.cos_armorhelm_frostgrave
         CostumeStyle.Dawnrelic->Res.drawable.cos_armorhelm_dawnrelic
+        CostumeStyle.VisayanPintado->if(female)Res.drawable.cos_armorhelm_visayanpintado_female else Res.drawable.cos_armorhelm_visayanpintado_male
+        CostumeStyle.HighlandKalasag->if(female)Res.drawable.cos_armorhelm_highlandkalasag_female else Res.drawable.cos_armorhelm_highlandkalasag_male
+        CostumeStyle.TagalogMaginoo->if(female)Res.drawable.cos_armorhelm_tagalogmaginoo_female else Res.drawable.cos_armorhelm_tagalogmaginoo_male
+        CostumeStyle.LanaoLangkit->if(female)Res.drawable.cos_armorhelm_lanaolangkit_female else Res.drawable.cos_armorhelm_lanaolangkit_male
+        CostumeStyle.TboliDreamweaver->if(female)Res.drawable.cos_armorhelm_tbolidreamweaver_female else Res.drawable.cos_armorhelm_tbolidreamweaver_male
+        CostumeStyle.LakanBukangLiwayway->if(female)Res.drawable.cos_armorhelm_lakanbukangliwayway_female else Res.drawable.cos_armorhelm_lakanbukangliwayway_male
         else->null
     }else null
     val hat=resource(a.headwear)?:armorHelm?:when(a.costume){

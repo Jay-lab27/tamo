@@ -15,8 +15,9 @@ internal fun CharacterAppearance.allowsEyeBlink(): Boolean =
         faceWear !in setOf(FaceWear.Shades, FaceWear.StarShades, FaceWear.Visor, FaceWear.Masquerade)
 
 internal fun CharacterAppearance.hasCoveredHair(): Boolean =
-    headwear in setOf(Headwear.Beanie,Headwear.Cap,Headwear.Bucket,Headwear.Santa,Headwear.Elf,Headwear.Witch,Headwear.Pumpkin,Headwear.Wizard,Headwear.Pirate,Headwear.PilgrimHood) ||
-        (headwear==Headwear.None&&costume in setOf(CostumeStyle.Santa,CostumeStyle.Elf,CostumeStyle.SnowParka,CostumeStyle.Witch,CostumeStyle.Pumpkin,CostumeStyle.Wizard,CostumeStyle.SpacePilot,CostumeStyle.Pirate,CostumeStyle.Detective,CostumeStyle.Firefighter))
+    headwear in setOf(Headwear.Beanie,Headwear.Cap,Headwear.Bucket,Headwear.Santa,Headwear.Elf,Headwear.Witch,Headwear.Pumpkin,Headwear.Wizard,Headwear.Pirate,Headwear.PilgrimHood,Headwear.PisSiyabit) ||
+        (headwear==Headwear.None&&costume in setOf(CostumeStyle.Santa,CostumeStyle.Elf,CostumeStyle.SnowParka,CostumeStyle.Witch,CostumeStyle.Pumpkin,CostumeStyle.Wizard,CostumeStyle.SpacePilot,CostumeStyle.Pirate,CostumeStyle.Detective,CostumeStyle.Firefighter)) ||
+        (headwear==Headwear.None&&type==CharacterType.Male&&helmetVisible&&costume in setOf(CostumeStyle.TagalogMaginoo,CostumeStyle.LanaoLangkit))
 
 /** One wardrobe plan for static previews and the depth renderer. No saved-data migration. */
 internal fun characterSlices(appearance: CharacterAppearance): List<CharacterSlice> = buildList {

@@ -13,7 +13,7 @@ enum class Route {
     ShopItem, Tokens, Achievements, Achievement, Level, Share, SharePreview, Gallery,
     Settings, Appearance, Units, WorkoutPrefs, ActivityPrefs, Notifications, Accessibility,
     Privacy, Data, Backup, Restore, Health, Devices, Account, Help, Feedback, About,
-    Legal, Credits, Widgets, PreviewStates, Progressions, Planner, PlanDay, PlanEdit, FitnessGoals, GoalEdit, ExerciseProgress, SessionEdit, WorkoutPrep, Reminders, ReminderEdit, ShopCollections, ShopWishlist, ShopEarn, ShopUnlock, Coach, Steps, Game
+    Legal, Credits, Widgets, Progressions, Planner, PlanDay, PlanEdit, FitnessGoals, GoalEdit, ExerciseProgress, SessionEdit, WorkoutPrep, Reminders, ReminderEdit, ShopCollections, ShopWishlist, ShopEarn, ShopUnlock, Coach, Steps, Game, Rank, RankCalculator
 }
 data class Screen(val route: Route, val arg: String = "")
 val MainRoutes = listOf(Route.Home, Route.Train, Route.Move, Route.Coach, Route.You)
@@ -447,6 +447,7 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
     var hideRouteEnds by mutableStateOf(true)
     var photoPrivate by mutableStateOf(true)
     var onlineMapTiles by mutableStateOf(false)
+    var permissionsPrompted by mutableStateOf(false)
     var language by mutableStateOf("English")
     var empty by mutableStateOf(false)
     var previewMode by mutableStateOf("Populated")
@@ -515,11 +516,11 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
     }
     val photos = mutableStateListOf<String>()
     val progressPhotos = mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap>()
-    var shareTemplate by mutableStateOf("Photo")
+    var shareTemplate by mutableStateOf("Editorial")
     var shareTemplateEnabled by mutableStateOf(true)
     var shareFilter by mutableStateOf("Original")
     var shareRatio by mutableStateOf("Story")
-    var shareCharacter by mutableStateOf(true)
+    var shareCharacter by mutableStateOf(false)
     var shareBrand by mutableStateOf(true)
     var shareXp by mutableStateOf(false)
     var shareCalories by mutableStateOf(true)
@@ -539,6 +540,186 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
     var shareAdjustPhoto by mutableStateOf(false)
     val shareHiddenMetrics = mutableStateListOf<String>()
     var photoBackground by mutableStateOf(false)
+    // Customizable App-Wide Flex Aesthetic
+    var flexAccent by mutableStateOf("Signal")
+    var flexSurface by mutableStateOf("Obsidian")
+    var flexTitleFont by mutableStateOf("Doto")
+    var flexFrameStyle by mutableStateOf("Hardware")
+    var flexDotoHeaders by mutableStateOf(true)
+    var flexAnatomyFinish by mutableStateOf("Sculpted")
+    var flexAnatomyFibers by mutableStateOf(true)
+    var flexAnatomyBuild by mutableStateOf("Auto")
+    // Customizable Flex Studio Card Aesthetic
+    var shareAccent by mutableStateOf("App")
+    var shareFont by mutableStateOf("Doto")
+    var shareFrame by mutableStateOf("Editorial")
+    var shareCardSurface by mutableStateOf("Obsidian")
+    var shareBodyMapSide by mutableStateOf("Auto")
+    var shareAnatomyStyle by mutableStateOf("App")
+    var shareAnatomyBuild by mutableStateOf("App")
+    var shareAnatomyFibers by mutableStateOf(true)
+    var shareAnatomyScale by mutableStateOf("Standard")
+    var shareAnatomyCustomMuscles by mutableStateOf(false)
+    val shareCustomPrimaryMuscles = mutableStateListOf<FlexMuscleRegion>()
+    val shareCustomSecondaryMuscles = mutableStateListOf<FlexMuscleRegion>()
+    var shareShowIdentity by mutableStateOf(true)
+    var shareShowDate by mutableStateOf(true)
+    var shareShowBreakdown by mutableStateOf(true)
+    var shareShowDayCount by mutableStateOf(false)
+    var shareShowRankBadge by mutableStateOf(false)
+    var shareCustomHeadline by mutableStateOf("")
+    var shareCustomCaption by mutableStateOf("")
+    var shareOverlayAnchor by mutableStateOf("Left")
+    var sharePhotoFlipped by mutableStateOf(false)
+    var shareWorkoutPhotoAutoAppliedId by mutableStateOf("")
+    val flexSavedPresets = mutableStateListOf<FlexStudioPreset>()
+
+    fun flexThemeStyle(dark: Boolean): TamoFlexStyle = TamoFlexStyle(
+        dark = dark,
+        accent = FlexAccentPalette.fromId(flexAccent),
+        surface = FlexSurfaceFinish.fromId(flexSurface),
+        titleFont = FlexTitleFont.fromId(flexTitleFont),
+        frameStyle = FlexFrameStyle.fromId(flexFrameStyle),
+        dotoHeaders = flexDotoHeaders,
+        anatomyFinish = FlexAnatomyFinish.fromId(flexAnatomyFinish),
+        anatomyFibers = flexAnatomyFibers,
+        anatomyBuild = FlexAnatomyBuild.fromId(flexAnatomyBuild)
+    )
+
+    fun effectiveShareAccent(dark: Boolean = true): FlexAccentPalette {
+        val raw = if (shareAccent == "App") flexAccent else shareAccent
+        return FlexAccentPalette.fromId(raw)
+    }
+
+    fun effectiveShareAnatomyFinish(): FlexAnatomyFinish {
+        val raw = if (shareAnatomyStyle == "App") flexAnatomyFinish else shareAnatomyStyle
+        return FlexAnatomyFinish.fromId(raw)
+    }
+
+    fun effectiveShareAnatomyBuild(): FlexAnatomyBuild {
+        val raw = if (shareAnatomyBuild == "App") flexAnatomyBuild else shareAnatomyBuild
+        return FlexAnatomyBuild.fromId(raw)
+    }
+
+    fun toggleCustomFlexMuscle(region: FlexMuscleRegion) {
+        shareAnatomyCustomMuscles = true
+        when (region) {
+            in shareCustomPrimaryMuscles -> {
+                shareCustomPrimaryMuscles.remove(region)
+                if (region !in shareCustomSecondaryMuscles) shareCustomSecondaryMuscles.add(region)
+            }
+            in shareCustomSecondaryMuscles -> {
+                shareCustomSecondaryMuscles.remove(region)
+            }
+            else -> {
+                shareCustomPrimaryMuscles.add(region)
+            }
+        }
+    }
+
+    fun applyFlexLookToApp() {
+        if (shareAccent != "App") {
+            flexAccent = FlexAccentPalette.fromId(shareAccent).id
+        }
+        flexTitleFont = FlexTitleFont.fromId(shareFont).id
+        flexFrameStyle = FlexFrameStyle.entries.firstOrNull { it.id.equals(shareFrame, ignoreCase = true) }?.id ?: "Hardware"
+        flexSurface = FlexSurfaceFinish.entries.firstOrNull { it.id.equals(shareCardSurface, ignoreCase = true) }?.id ?: flexSurface
+        if (shareAnatomyStyle != "App") {
+            flexAnatomyFinish = FlexAnatomyFinish.fromId(shareAnatomyStyle).id
+        }
+        if (shareAnatomyBuild != "App") {
+            flexAnatomyBuild = FlexAnatomyBuild.fromId(shareAnatomyBuild).id
+        }
+        flexAnatomyFibers = shareAnatomyFibers
+    }
+
+    fun applyFlexPreset(preset: FlexStudioPreset) {
+        shareTemplate = preset.template
+        shareLayout = preset.layout
+        shareAccent = preset.accent
+        shareFont = preset.font
+        shareFrame = preset.frame
+        shareCardSurface = preset.surface
+        shareBodyMapSide = preset.bodyMapSide
+        shareAnatomyStyle = preset.anatomyStyle
+        shareAnatomyScale = preset.anatomyScale
+        shareShowIdentity = preset.showIdentity
+        shareShowDate = preset.showDate
+        shareShowBreakdown = preset.showBreakdown
+        shareShowDayCount = preset.showDayCount
+        shareShowRankBadge = preset.showRankBadge
+        shareTemplateEnabled = true
+        photoBackground = preset.template == "Photo"
+    }
+
+    fun saveCurrentFlexPreset(presetName: String): FlexStudioPreset {
+        val cleanName = presetName.trim().ifBlank { "Custom Flex ${flexSavedPresets.size + 1}" }.take(28)
+        val preset = FlexStudioPreset(
+            id = "user_${wallNow()}_${kotlin.random.Random.nextInt(1000, 9999)}",
+            name = cleanName,
+            template = shareTemplate,
+            layout = shareLayout,
+            accent = shareAccent,
+            font = shareFont,
+            frame = shareFrame,
+            surface = shareCardSurface,
+            bodyMapSide = shareBodyMapSide,
+            showIdentity = shareShowIdentity,
+            showDate = shareShowDate,
+            showBreakdown = shareShowBreakdown,
+            showDayCount = shareShowDayCount,
+            showRankBadge = shareShowRankBadge,
+            builtIn = false,
+            anatomyStyle = shareAnatomyStyle,
+            anatomyScale = shareAnatomyScale
+        )
+        flexSavedPresets.removeAll { it.name.equals(cleanName, ignoreCase = true) }
+        flexSavedPresets.add(0, preset)
+        if (flexSavedPresets.size > 16) {
+            flexSavedPresets.subList(16, flexSavedPresets.size).clear()
+        }
+        return preset
+    }
+
+    fun deleteFlexPreset(id: String) {
+        flexSavedPresets.removeAll { it.id == id }
+    }
+
+    fun prepareFlexShare(source: String, sessionId: String = "", route: ShareRoute? = null) {
+        shareSource = source
+        shareSessionId = sessionId
+        shareCustomHeadline = ""
+        shareTemplateEnabled = true
+        shareRoute = route
+        shareRouteVisible = route != null
+        if (route != null && shareLayout == "Stacked") {
+            shareLayout = "Grid"
+        }
+        when (source) {
+            "Character" -> {
+                shareTemplate = if (sharePhoto != null) "Photo" else "Character"
+                shareCharacter = true
+            }
+            "Rank", "Body Map" -> {
+                if (sharePhoto == null) {
+                    shareTemplate = if (source == "Rank") "Black + red" else "Editorial"
+                }
+            }
+            "Rest Day" -> {
+                if (sharePhoto == null) {
+                    shareTemplate = "Minimal"
+                    shareLayout = "Stacked"
+                    shareBodyMapSide = "Off"
+                }
+            }
+            else -> {
+                if (sharePhoto == null && shareTemplate == "Photo") {
+                    shareTemplate = "Editorial"
+                }
+            }
+        }
+        photoBackground = shareTemplate == "Photo"
+    }
     var widgetOrder by mutableStateOf(false)
     val notices = mutableStateListOf(*(if(demo)listOf("Sample · Your weekly recap is ready", "Sample · Three sessions. One strong week.") else emptyList()).toTypedArray())
     val unlockedAchievements = mutableStateMapOf<String, AchievementUnlock>()
@@ -791,6 +972,24 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
     }
     val volumeExact get()=workoutVolume(sets.toMap(),exercises)
     val volume get()=volumeExact.toInt()
+    val activityHikeMeta = mutableStateMapOf<String, HikeTelemetryMeta>()
+    val workoutPhotoMap = mutableStateMapOf<String, List<String>>()
+    val pendingWorkoutPhotoLabels = mutableStateListOf<String>()
+
+    fun attachWorkoutPhotoLabel(workoutId: String, label: String) {
+        if (workoutId.isBlank() || label.isBlank()) return
+        val cur = workoutPhotoMap[workoutId].orEmpty()
+        if (label !in cur) workoutPhotoMap[workoutId] = cur + label
+    }
+
+    fun removeWorkoutPhotoLabel(workoutId: String, label: String) {
+        val cur = workoutPhotoMap[workoutId].orEmpty()
+        if (label in cur) {
+            val next = cur - label
+            if (next.isEmpty()) workoutPhotoMap.remove(workoutId) else workoutPhotoMap[workoutId] = next
+        }
+    }
+
     val workoutReward get()=if(workoutSaved)0 else (completedSets*5).coerceAtMost(50)
     fun saveWorkout():Boolean {
         if(workoutSaved||completedSets==0)return false
@@ -805,24 +1004,52 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
             }
         }.filterValues { it.isNotEmpty() }
         savedWorkouts.add(0,SavedWorkout(workoutName,sessionSeconds,workoutNotes,recorded,id,nowTs,volumeExact,reward))
+        if (pendingWorkoutPhotoLabels.isNotEmpty()) {
+            workoutPhotoMap[id] = pendingWorkoutPhotoLabels.distinct()
+            pendingWorkoutPhotoLabels.clear()
+        }
         val displayVol = "${formatVolume(volumeExact, weightUnit)} ${normalizeWeightUnit(weightUnit)}"
         sessions.add(0,Session(workoutName,"Workout",trainingTimestamp(),if(weightedSession&&volume>0)displayVol else if(timedSession)"$completedHoldSeconds sec" else "$completedRepetitions reps","${clock(sessionSeconds)} · $completedSets sets",id))
         linkPlan(activeWorkoutPlanId,id);empty=false;earn(reward);coins+=reward/5;workoutSaved=true;workoutActive=false;stopRest();grantTrainingBonuses(id);evaluateAchievements(id, nowTs);return true
     }
-    fun discardWorkout(){workoutClock.pause();stopRest();sets.clear();workoutExercises.clear();workoutNotes="";sessionSeconds=0;sessionPaused=true;workoutSaved=true;workoutActive=false}
+    fun discardWorkout(){workoutClock.pause();stopRest();sets.clear();workoutExercises.clear();workoutNotes="";pendingWorkoutPhotoLabels.clear();sessionSeconds=0;sessionPaused=true;workoutSaved=true;workoutActive=false}
     fun pauseWorkout(paused:Boolean){if(paused)workoutClock.pause() else workoutClock.resume();sessionSeconds=workoutClock.seconds;sessionPaused=paused}
     fun startActivity(type:String=activityType,planId:String="",useGps:Boolean=true){activitySessionToken++;activeActivityPlanId=planId;activityType=type;activityUsesGps=useGps;activityMetric="";activityNotes="";activitySeconds=0;activityPaused=false;activitySaved=false;activityActive=true;activityClock.start(if(countdown)3 else 0);activityCountdown=activityClock.countdown}
     fun pauseActivity(paused:Boolean){if(paused)activityClock.pause() else activityClock.resume();activitySeconds=activityClock.seconds;activityPaused=paused}
     fun discardActivity(){activitySessionToken++;activityClock.pause();activityActive=false;activitySaved=true;activityPaused=true;activitySeconds=0;activityMetric="";activityNotes=""}
-    fun saveActivity(type:String=activityType,duration:Int=activitySeconds,metricText:String=activityMetric,notes:String=activityNotes,timestamp:Long=wallNow(),fromTimer:Boolean=true,entryId:String?=null,planId:String?=null,routePoints:List<ShareRoutePoint> = emptyList()):Boolean {
+    fun saveActivity(type:String=activityType,duration:Int=activitySeconds,metricText:String=activityMetric,notes:String=activityNotes,timestamp:Long=wallNow(),fromTimer:Boolean=true,entryId:String?=null,planId:String?=null,routePoints:List<ShareRoutePoint> = emptyList(),hikeMeta:HikeTelemetryMeta? = null):Boolean {
         val definition=ActivityDefinitions.find{it.name==type}?:return false
         if(duration !in 1..604800|| (metricText.isNotBlank()&&definition.metric!=ActivityMetric.Time&&definition.parseMetric(metricText)==null))return false
         if((fromTimer&&activitySaved)||(entryId!=null&&savedActivities.any{it.id==entryId}))return false
         val value=definition.parseMetric(metricText)
         val reward=if(duration<60)0 else (duration/60).coerceIn(1,30)
         val id=entryId?:kotlin.random.Random.nextLong().toString(16)
-        savedActivities.add(0,SavedActivity(id,type,duration,value,notes,timestamp,reward,routePoints.toList()))
-        val detailSuffix = if(routePoints.size>=2) "GPS route (${routePoints.size} pts)" else "entered metrics"
+        val savedAct = SavedActivity(id,type,duration,value,notes,timestamp,reward,routePoints.toList())
+        savedActivities.add(0, savedAct)
+        val resolvedHikeMeta = if (type == "Hiking") {
+            hikeMeta ?: filterElevationTrack(routePoints, durationSec = duration)?.let {
+                HikeTelemetryMeta(
+                    elevationGainM = it.cumulativeGainM,
+                    elevationLossM = it.cumulativeLossM,
+                    minAltitudeM = it.minAltitudeM,
+                    maxAltitudeM = it.maxAltitudeM,
+                    avgGradientPct = it.avgGradientPct,
+                    maxGradientPct = it.maxGradientPct,
+                    verticalAscentMph = it.verticalAscentMph,
+                    altitudeSource = it.source,
+                    elevationQuality = it.quality
+                )
+            }
+        } else hikeMeta
+        if (resolvedHikeMeta != null) {
+            activityHikeMeta[id] = resolvedHikeMeta
+        }
+        val detailSuffix = when {
+            type == "Hiking" && resolvedHikeMeta != null && resolvedHikeMeta.elevationGainM >= 1.0 ->
+                "+${resolvedHikeMeta.elevationGainM.roundToInt()} m climb · ${if(routePoints.size>=2) "${routePoints.size} pts" else "route"}"
+            routePoints.size>=2 -> "GPS route (${routePoints.size} pts)"
+            else -> "entered metrics"
+        }
         val dateLabel = if (fromTimer) trainingTimestamp() else "${localDay(timestamp)} · ${localTime(timestamp)}"
         val newSession = Session(type,type,dateLabel,if(value!=null)definition.metricText(value) else clock(duration),"${clock(duration)} · ${if(fromTimer)"Timed" else "Manual"} · $detailSuffix",id)
         val tsLookup = (savedWorkouts.associate { it.id to it.timestamp } + savedActivities.associate { it.id to it.timestamp })
@@ -914,7 +1141,7 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
         restRemaining = 0
         restEndsAt = 0L
     }
-    val xpTarget get() = 100 + (level - 1) * 50
+    val xpTarget get() = companionXpForLevel(level)
     fun earn(amount: Int) {
         if (amount <= 0) return
         xp += amount
@@ -1040,6 +1267,23 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
         val idx = resumeOrder.indexOfFirst { it.name == normalizedStep }
         return if (idx >= 0) listOf(Route.Welcome) + resumeOrder.take(idx + 1) else listOf(Route.Welcome)
     }
+
+    companion object {
+        /**
+         * Progressive Companion XP threshold from [level] to `[level] + 1`:
+         * - Lv 1 → 2: 500 XP
+         * - Lv 2 → 3: 1,000 XP
+         * - Lv 3 → 4: 1,600 XP
+         * - Lv 4 → 5: 2,300 XP
+         * Each subsequent level increases the XP requirement by an extra `+100`
+         * (`+500`, `+600`, `+700`, `+800`, ...) so leveling takes sustained training.
+         */
+        fun companionXpForLevel(level: Int): Int {
+            val safe = level.coerceAtLeast(1)
+            val k = safe - 1
+            return 500 + k * 450 + k * k * 50
+        }
+    }
 }
 private data class SetupSnapshot(
     val name: String, val age: String, val height: String, val weight: String, val targetWeight: String,
@@ -1095,7 +1339,13 @@ fun SavedWorkout.estimatedKcal(weightKg: Double): Int {
     val met = if (volumeKg > 0.0) 5.5 else 4.5
     return ((met * 3.5 * weightKg / 200.0) * (duration.coerceAtLeast(0) / 60.0)).toInt()
 }
-fun SavedActivity.estimatedKcal(weightKg: Double): Int {
+fun SavedActivity.estimatedKcal(weightKg: Double): Int = estimatedKcal(weightKg, null)
+fun SavedActivity.estimatedKcal(weightKg: Double, hikeMeta: HikeTelemetryMeta?): Int {
+    if (type == "Hiking") {
+        val dist = routePoints.takeIf { it.size >= 2 }?.let { routeDistanceKm(it) } ?: (distanceKm() ?: 0.0)
+        val gain = hikeMeta?.elevationGainM ?: filterElevationTrack(routePoints, duration)?.cumulativeGainM ?: 0.0
+        return estimateHikingKcal(duration, dist, gain, weightKg)
+    }
     val met = activityMet(type)
     return ((met * 3.5 * weightKg / 200.0) * (duration.coerceAtLeast(0) / 60.0)).toInt()
 }

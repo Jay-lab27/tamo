@@ -97,7 +97,7 @@ fun tamoTypography(f:TamoType)=Typography(
         verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(6.dp)
     ){
-        Box(Modifier.size(6.dp).clip(CircleShape).background((if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.6f)).copy(alpha=dotAlpha)))
+        Box(Modifier.size(6.dp).clip(CircleShape).background((if(active) LocalTamoFlexTheme.current.accentFill else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.6f)).copy(alpha=dotAlpha)))
         Text(text.uppercase(),fontFamily=LocalTamoType.current.mono,fontSize=10.sp,letterSpacing=1.2.sp,maxLines=1,softWrap=false,color=if(active) signalInk() else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -107,8 +107,9 @@ fun tamoTypography(f:TamoType)=Typography(
     val dur = TamoMotion.duration(TamoMotion.MediumMs, reduced)
     val rotation by animateFloatAsState(if (open) 90f else 0f, tween(dur, easing = TamoMotion.Easing), label = "disc_rot")
     val borderColor by animateColorAsState(if (open) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant, tween(dur))
+    val shape = RoundedCornerShape(LocalTamoFlexTheme.current.cardRadius)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(TamoSpace.CardRadius)).border(1.dp,borderColor,RoundedCornerShape(TamoSpace.CardRadius)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal=16.dp,vertical=6.dp),
+        Modifier.fillMaxWidth().clip(shape).border(LocalTamoFlexTheme.current.borderWidth,borderColor,shape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal=16.dp,vertical=6.dp),
         verticalArrangement=Arrangement.spacedBy(6.dp)
     ){
         TextButton(

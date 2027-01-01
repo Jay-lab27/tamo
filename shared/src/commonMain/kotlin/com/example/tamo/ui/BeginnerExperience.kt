@@ -788,9 +788,7 @@ fun PrototypeState.beginReviewedWorkout(routine:Routine,warmups:List<String>,coo
                 CompactRow("Trail flex story","Photo, stats & trail outline","share"){
                     val latestAct = s.savedActivities.firstOrNull()
                     val realRoute = latestAct?.routePoints?.takeIf { it.size >= 2 }?.let { ShareRoute(listOf(it)) }
-                    s.shareSource="Outdoor activity";s.shareSessionId=latestAct?.id.orEmpty()
-                    s.shareRoute=realRoute;s.shareRouteVisible=realRoute != null;s.shareTemplateEnabled=true
-                    if (realRoute != null) s.shareLayout = "Grid"
+                    s.prepareFlexShare("Outdoor activity", latestAct?.id.orEmpty(), realRoute)
                     n.go(Route.Share)
                 }
                 CompactRow("Log a completed activity","Backdate or add manually","plus", divider = s.savedActivities.isNotEmpty() || s.sessions.any{it.kind!="Workout"}){n.go(Route.ManualActivity)}

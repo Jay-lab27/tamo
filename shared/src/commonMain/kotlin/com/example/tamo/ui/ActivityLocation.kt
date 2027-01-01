@@ -18,6 +18,18 @@ interface LocationTracker {
     val currentLocation: ShareRoutePoint? get() = points.lastOrNull()
     val servicesEnabled: Boolean get() = true
     val isOnline: Boolean get() = true
+    val barometerSupported: Boolean get() = false
+    val altitudeSource: AltitudeSource get() = if (points.any { it.eleM != null }) AltitudeSource.GpsFiltered else AltitudeSource.Unavailable
+    val elevationQuality: ElevationQuality get() = if (points.count { it.eleM != null } >= 3) ElevationQuality.Fair else ElevationQuality.Unavailable
+    val currentAltitudeM: Double? get() = currentLocation?.eleM
+    val elevationGainM: Double get() = 0.0
+    val elevationLossM: Double get() = 0.0
+    val minAltitudeM: Double? get() = null
+    val maxAltitudeM: Double? get() = null
+    val avgGradientPct: Double get() = 0.0
+    val maxGradientPct: Double get() = 0.0
+    val verticalAscentMph: Double get() = 0.0
+    fun currentHikeTelemetryMeta(): HikeTelemetryMeta? = null
     fun requestPermissionAndStart()
     fun start()
     fun stop()

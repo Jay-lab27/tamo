@@ -47,8 +47,9 @@ class ReleaseTrackingTest {
     @Test fun rewardsAreGrantedOnceForCompletedWorkAndPersist() {
         val s=PrototypeState(false).apply{guidedView=false};s.empty=true;s.startWorkout(DemoRoutines.first());s.changeSet("Barbell bench press",0){it.copy(done=true)}
         assertTrue(s.saveWorkout());assertFalse(s.empty);assertEquals(55,s.xp);assertEquals(1,s.coins);assertFalse(s.saveWorkout());assertEquals(55,s.xp)
-        s.countdown=false;s.startActivity("Running");assertTrue(s.saveActivity(duration=120,metricText="0.4"));assertFalse(s.saveActivity(duration=120,metricText="0.4"));assertEquals(7,s.xp);assertEquals(2,s.level);assertEquals(101,s.coins)
-        val restored=PrototypeState(false);assertTrue(restored.restoreText(s.savedText()));assertEquals(s.savedActivities.toList(),restored.savedActivities.toList());assertEquals(7,restored.xp);assertEquals(2,restored.level)
+        s.countdown=false;s.startActivity("Running");assertTrue(s.saveActivity(duration=120,metricText="0.4"));assertFalse(s.saveActivity(duration=120,metricText="0.4"));assertEquals(107,s.xp);assertEquals(1,s.level);assertEquals(1,s.coins)
+        s.earn(393);assertEquals(0,s.xp);assertEquals(2,s.level);assertEquals(101,s.coins);assertEquals(1000,s.xpTarget)
+        val restored=PrototypeState(false);assertTrue(restored.restoreText(s.savedText()));assertEquals(s.savedActivities.toList(),restored.savedActivities.toList());assertEquals(0,restored.xp);assertEquals(2,restored.level);assertEquals(1000,restored.xpTarget)
         assertTrue(restored.currentBadges().first{it.name=="First lift"}.progress==1f)
     }
     @Test fun dumbbellVolumeRespectsOneLoadPerHandAndPerSide() {

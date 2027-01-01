@@ -60,14 +60,14 @@ enum class BottomStyle(val label: String) {
 }
 
 enum class StarterOutfit(val label: String) { Default("Default"), Train("Train"), WarmUp("Warm-up"), Sprint("Sprint set") }
-enum class CostumeStyle { None,Santa,Elf,SnowParka,Gingerbread,Vampire,Witch,Skeleton,Pumpkin,Wizard,Knight,Ninja,Samurai,Astronaut,SpacePilot,Pirate,Detective,Medic,Firefighter,CyberRunner,Champion,AshenWarden,BriarExile,CathedralSentinel,DuskRonin,Frostgrave,Dawnrelic }
+enum class CostumeStyle { None,Santa,Elf,SnowParka,Gingerbread,Vampire,Witch,Skeleton,Pumpkin,Wizard,Knight,Ninja,Samurai,Astronaut,SpacePilot,Pirate,Detective,Medic,Firefighter,CyberRunner,Champion,AshenWarden,BriarExile,CathedralSentinel,DuskRonin,Frostgrave,Dawnrelic,VisayanPintado,HighlandKalasag,TagalogMaginoo,LanaoLangkit,TboliDreamweaver,LakanBukangLiwayway }
 enum class ShopTop { None,SignalTee,SlateTrack,StoneHood,LevelTen,Varsity,Jersey,Tech,Denim,Puffer,Flannel,Dragon,Knit }
 enum class ShopBottom { None,Burgundy,Cargo,Racing,Armored,Winter,Galaxy }
-enum class ShopShoes { None,Chalk,HighTops,Runner,Boots,Flame,Crystal }
-enum class Headwear { None,SignalBand,Beanie,Cap,Bucket,Santa,Elf,Witch,Pumpkin,Wizard,Crown,CatEars,Antlers,Space,Pirate,Laurel,RustedHelm,PilgrimHood,HollowCirclet }
+enum class ShopShoes { None,Chalk,HighTops,Runner,Boots,Flame,Crystal,Sandals }
+enum class Headwear { None,SignalBand,Beanie,Cap,Bucket,Santa,Elf,Witch,Pumpkin,Wizard,Crown,CatEars,Antlers,Space,Pirate,Laurel,RustedHelm,PilgrimHood,HollowCirclet,PutongCrimson,PisSiyabit,SinagCrown }
 enum class FaceWear { None,Studio,RoundFrames,Shades,StarShades,Visor,Masquerade,Monocle }
-enum class BackWear { None,Cape,BatWings,AngelWings,Jetpack,Katana,Backpack,CinderMantle,MossCloak,IvoryCape }
-enum class CharacterAura { None,Ember,Frost,Volt,Starlight,Champion,Ashfall,Wisp }
+enum class BackWear { None,Cape,BatWings,AngelWings,Jetpack,Katana,Backpack,CinderMantle,MossCloak,IvoryCape,Alampay,Kalasag,Kampilan }
+enum class CharacterAura { None,Ember,Frost,Volt,Starlight,Champion,Ashfall,Wisp,Fireflies,Sinag }
 enum class OutfitColor(val label: String, val color: Color) {
     Chalk("Chalk", Color(0xFFE3DED7)), Graphite("Graphite", Color(0xFF535463)),
     Red("Signal red", Color(0xFFCE4C4E)), Slate("Slate", Color(0xFF657E9C)),
@@ -163,3 +163,7 @@ data class CharacterAppearance(
 }
 
 fun CostumeStyle.isArmor()=this in setOf(CostumeStyle.AshenWarden,CostumeStyle.BriarExile,CostumeStyle.CathedralSentinel,CostumeStyle.DuskRonin,CostumeStyle.Frostgrave,CostumeStyle.Dawnrelic)
+
+fun CostumeStyle.isMaharlika()=this in setOf(CostumeStyle.VisayanPintado,CostumeStyle.HighlandKalasag,CostumeStyle.TagalogMaginoo,CostumeStyle.LanaoLangkit,CostumeStyle.TboliDreamweaver,CostumeStyle.LakanBukangLiwayway)
+
+fun CostumeStyle.hasToggleableHeadgear()=isArmor()||isMaharlika()

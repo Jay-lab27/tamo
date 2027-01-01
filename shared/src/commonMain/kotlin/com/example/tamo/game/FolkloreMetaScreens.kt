@@ -2,6 +2,8 @@ package com.example.tamo.game
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
@@ -13,17 +15,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tamo.ui.*
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
@@ -277,15 +287,38 @@ private fun BestiaryGridContent(
                     modifier = Modifier.width(30.dp)
                 )
 
+                val catTint = when {
+                    !disc -> Color(0xFF101012)
+                    e.boss -> Color(0xFF281016)
+                    e.category == EnemyCategory.Rare -> Color(0xFF1F1830)
+                    e.category == EnemyCategory.Uncommon -> Color(0xFF14222D)
+                    else -> Color(0xFF15241D)
+                }
+                val catTick = when {
+                    !disc -> palette.mutedDim
+                    e.boss -> palette.dawnCrimson
+                    e.category == EnemyCategory.Rare -> EpicPurple
+                    e.category == EnemyCategory.Uncommon -> RareBlue
+                    else -> UncommonGreen
+                }
                 Box(
                     Modifier
                         .size(54.dp)
                         .clip(FolklorePillShape)
                         .background(palette.stonePanel)
-                        .border(1.dp, palette.engravedBorder, FolklorePillShape),
+                        .border(1.dp, if (disc && e.boss) palette.dawnCrimson.copy(alpha = 0.45f) else palette.engravedBorder, FolklorePillShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    PixelSprite(bmp, if (disc) 40.dp else 22.dp)
+                    Canvas(Modifier.fillMaxSize()) {
+                        if (disc) {
+                            drawRect(catTint.copy(alpha = 0.65f), Offset(0f, size.height * 0.46f), Size(size.width, size.height * 0.54f))
+                            val shW = size.width * 0.62f
+                            val shH = 4.dp.toPx()
+                            drawRect(Color.Black.copy(alpha = 0.72f), Offset((size.width - shW) * 0.5f, size.height * 0.78f), Size(shW, shH))
+                            drawRect(catTick.copy(alpha = 0.85f), Offset(5.dp.toPx(), 5.dp.toPx()), Size(3.dp.toPx(), 3.dp.toPx()))
+                        }
+                    }
+                    PixelSprite(bmp, if (disc) 42.dp else 22.dp)
                 }
 
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -522,13 +555,19 @@ private fun SkinRow(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 Modifier
-                    .size(42.dp)
+                    .size(44.dp)
                     .clip(FolklorePillShape)
-                    .background(palette.stonePanel)
+                    .background(Color(0xFF14181A))
                     .border(1.dp, if (previewing) palette.dawnCrimson else palette.engravedBorder, FolklorePillShape),
                 contentAlignment = Alignment.Center
             ) {
-                PixelSprite(bmp, 28.dp)
+                Canvas(Modifier.fillMaxSize()) {
+                    if (unlocked) {
+                        val shW = size.width * 0.58f
+                        drawRect(Color.Black.copy(alpha = 0.65f), Offset((size.width - shW) * 0.5f, size.height * 0.78f), Size(shW, 3.dp.toPx()))
+                    }
+                }
+                PixelSprite(bmp, 32.dp)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -953,11 +992,48 @@ private fun ArmorySlotGrid(title: String, items: List<ArmoryGridItem>, palette: 
 // ------------------------------------------------------------------ Rarity-Scaled Reward Reveal Screen
 
 @Composable
+private fun RewardPreviewVisual(
+    item: RewardItemDef,
+    atlas: FolkloreAtlas,
+    size: Dp
+) {
+    val col = when (item.rarity) {
+        Rarity.Common -> Color.White
+        else -> rarityColor(item.rarity)
+    }
+    val skin = item.enemySkinId?.let { FolkloreCatalog.skinsById[it] }
+    if (skin != null) {
+        PixelSprite(atlas.spriteFor(skin.enemy, skin, false).a, size)
+    } else {
+        when (item.category) {
+            RewardCategory.WeaponSkin -> FolkloreWeaponGraphic(
+                weapon = WeaponId.Balisong,
+                evolved = item.rarity.ordinal >= Rarity.Epic.ordinal,
+                size = size * 0.88f
+            )
+            RewardCategory.PlayerAura -> FolkloreSkillGraphic(
+                skill = ActiveSkillId.AnitoSurge,
+                size = size * 0.86f
+            )
+            RewardCategory.HeroCosmetic -> Glyph("shirt", Modifier.size(size * 0.68f), col)
+            RewardCategory.DeathEffect -> Glyph("flame", Modifier.size(size * 0.68f), col)
+            RewardCategory.VictoryEffect -> Glyph("trophy", Modifier.size(size * 0.68f), col)
+            RewardCategory.Badge -> Glyph("award", Modifier.size(size * 0.68f), col)
+            RewardCategory.Title -> Glyph("target", Modifier.size(size * 0.68f), col)
+            RewardCategory.SpecialAnimation -> Glyph("bolt", Modifier.size(size * 0.68f), col)
+            RewardCategory.EnemySkin -> PixelSprite(atlas.chestOpen, size)
+        }
+    }
+}
+
+@Composable
 internal fun LootRevealOverlay(
     reveal: LootReveal,
     atlas: FolkloreAtlas,
     audio: FolkloreAudioController,
     reducedMotion: Boolean,
+    remainingChests: Int = 0,
+    onOpenNext: (() -> Unit)? = null,
     onClose: () -> Unit
 ) {
     val r = reveal.rarity
@@ -969,19 +1045,62 @@ internal fun LootRevealOverlay(
         Rarity.Legendary -> GoldC
     }
     val mono = LocalTamoType.current.mono
+    val head = LocalTamoType.current.heading
+    val haptics = LocalHapticFeedback.current
+    val densityPx = LocalDensity.current.density
 
-    var stage by remember(reveal) { mutableIntStateOf(0) }
-    LaunchedEffect(reveal) {
-        val wait = when (r) {
-            Rarity.Common -> 160L
-            Rarity.Uncommon -> 340L
-            Rarity.Rare -> 540L
-            Rarity.Epic -> 800L
-            Rarity.Legendary -> 1150L
+    val winIndex = 27
+    val stripItems = remember(reveal) {
+        val rng = Random(reveal.item.id.hashCode() xor (r.ordinal * 4099) xor (reveal.fragmentsGranted * 131))
+        val catalog = FolkloreCatalog.rewardCatalog
+        val epics = FolkloreCatalog.rewardsByRarity(Rarity.Epic)
+        val legendaries = FolkloreCatalog.rewardsByRarity(Rarity.Legendary)
+        val rares = FolkloreCatalog.rewardsByRarity(Rarity.Rare)
+        List(34) { idx ->
+            when (idx) {
+                winIndex -> reveal.item
+                winIndex - 1 -> (if (r.ordinal >= Rarity.Epic.ordinal) legendaries else epics).ifEmpty { catalog }.let { it[rng.nextInt(it.size)] }
+                winIndex + 1 -> (if (r == Rarity.Legendary) epics else rares).ifEmpty { catalog }.let { it[rng.nextInt(it.size)] }
+                winIndex - 2, winIndex + 2 -> rares.ifEmpty { catalog }.let { it[rng.nextInt(it.size)] }
+                else -> catalog[rng.nextInt(catalog.size)]
+            }
         }
-        audio.play(SoundCue.ChestTick)
-        delay(if (reducedMotion) 80L else wait)
-        stage = 1
+    }
+
+    var stage by remember(reveal) { mutableIntStateOf(if (reducedMotion) 2 else 0) } // 0 = slam, 1 = roulette tape, 2 = climax
+    var surgeActive by remember(reveal) { mutableStateOf(false) }
+    var skipRequested by remember(reveal) { mutableStateOf(false) }
+    var chestBounce by remember(reveal) { mutableFloatStateOf(if (reducedMotion) 1f else 1.38f) }
+    var trauma by remember(reveal) { mutableFloatStateOf(0f) }
+    var impactFlash by remember(reveal) { mutableFloatStateOf(0f) }
+    var burstSec by remember(reveal) { mutableFloatStateOf(0f) }
+    val scrollIndexAnim = remember(reveal) { Animatable(0f) }
+
+    LaunchedEffect(reveal) {
+        var prevNs = 0L
+        while (true) {
+            withFrameNanos { ns ->
+                if (prevNs != 0L) {
+                    val dt = ((ns - prevNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    if (trauma > 0f) trauma = (trauma - dt * 2.5f).coerceAtLeast(0f)
+                    if (impactFlash > 0f) impactFlash = (impactFlash - dt * 3.6f).coerceAtLeast(0f)
+                    chestBounce += (1f - chestBounce) * min(1f, dt * 13f)
+                    if (stage == 2 && burstSec < 2.8f) burstSec += dt
+                }
+                prevNs = ns
+            }
+        }
+    }
+
+    fun playFinalClimax() {
+        impactFlash = if (reducedMotion) 0f else if (r.ordinal >= Rarity.Epic.ordinal) 1.0f else 0.55f
+        trauma = if (reducedMotion) 0f else when (r) {
+            Rarity.Legendary -> 1.0f
+            Rarity.Epic -> 0.72f
+            Rarity.Rare -> 0.42f
+            else -> 0.22f
+        }
+        chestBounce = 1.34f
         audio.play(
             when (r) {
                 Rarity.Common -> SoundCue.RevealCommon
@@ -991,15 +1110,95 @@ internal fun LootRevealOverlay(
                 Rarity.Legendary -> SoundCue.RevealLegendary
             }
         )
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
-    val spin = if (reducedMotion) 0f else {
-        rememberInfiniteTransition(label = "loot_spin").animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(if (r == Rarity.Legendary) 3800 else 7000, easing = LinearEasing)),
-            label = "angle"
-        ).value
+    LaunchedEffect(reveal, skipRequested) {
+        if (reducedMotion || skipRequested) {
+            stage = 2
+            scrollIndexAnim.snapTo(winIndex.toFloat())
+            surgeActive = r.ordinal >= Rarity.Rare.ordinal || reveal.pityTriggered
+            playFinalClimax()
+            return@LaunchedEffect
+        }
+
+        // Stage 0: Chest Drop Slam & Tremor
+        stage = 0
+        chestBounce = 1.42f
+        trauma = 0.50f
+        audio.play(SoundCue.ChestShake)
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        delay(210L)
+        audio.play(SoundCue.ChestShake)
+        trauma = 0.62f
+        delay(180L)
+
+        // Stage 1: Roulette Tape Spin with Ascending Ticks & Tier Escalation Surge
+        stage = 1
+        val spinDurationMs = when (r) {
+            Rarity.Legendary -> 2400
+            Rarity.Epic -> 2050
+            Rarity.Rare -> 1750
+            Rarity.Uncommon -> 1450
+            Rarity.Common -> 1250
+        }
+        var lastCrossed = -1
+        var firedSurge = false
+        val targetPosition = if (r.ordinal >= Rarity.Rare.ordinal || reveal.pityTriggered) {
+            (winIndex - 0.52f) // Near-miss edge tease before last-moment nudge onto winner!
+        } else {
+            winIndex.toFloat()
+        }
+
+        scrollIndexAnim.animateTo(
+            targetValue = targetPosition,
+            animationSpec = tween(durationMillis = spinDurationMs, easing = CubicBezierEasing(0.08f, 0.90f, 0.16f, 1.0f))
+        ) {
+            val crossed = floor(value).toInt()
+            if (crossed > lastCrossed) {
+                lastCrossed = crossed
+                audio.play(SoundCue.ChestTick)
+                if (crossed >= winIndex - 6) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            }
+            if (!firedSurge && value >= winIndex - 4f && (r.ordinal >= Rarity.Rare.ordinal || reveal.pityTriggered)) {
+                firedSurge = true
+                surgeActive = true
+                audio.play(SoundCue.ChestEscalate)
+            }
+        }
+
+        if (targetPosition < winIndex.toFloat()) {
+            // Megabonk casino last-moment edge slip directly onto jackpot tile!
+            delay(160L)
+            audio.play(SoundCue.ChestCoinTick)
+            trauma = 0.45f
+            scrollIndexAnim.animateTo(
+                targetValue = winIndex.toFloat(),
+                animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)
+            )
+            delay(130L)
+        } else {
+            delay(140L)
+        }
+
+        // Stage 2: Jackpot Climax
+        stage = 2
+        playFinalClimax()
+    }
+
+    val shakeIntensity = if (!reducedMotion) trauma * trauma * 10f else 0f
+    val shakeX = sin(burstSec * 50f + chestBounce * 18f) * shakeIntensity
+    val shakeY = cos(burstSec * 41f + chestBounce * 14f) * shakeIntensity * 0.7f
+    val stageColor = if (stage < 2 && !surgeActive) Color.White else rCol
+    val activeTierHighlight = when {
+        stage == 2 -> r
+        surgeActive -> r
+        else -> {
+            val idx = floor(scrollIndexAnim.value).toInt().coerceIn(0, stripItems.lastIndex)
+            stripItems[idx].rarity
+        }
     }
 
     val collectionLocation = when (reveal.item.category) {
@@ -1011,75 +1210,195 @@ internal fun LootRevealOverlay(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.96f)),
+            .background(Color.Black.copy(alpha = 0.96f))
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } },
         contentAlignment = Alignment.Center
     ) {
-        // Minimalist geometric targeting reticle in anticipation; rarity-scaled light lattice on climax
-        Canvas(Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height * 0.41f
-            if (stage == 0) {
-                val rRing = size.minDimension * 0.30f
-                for (deg in 0 until 360 step 15) {
-                    val rad = ((deg + spin * 0.6f) * PI / 180f).toFloat()
-                    drawCircle(Color.White.copy(alpha = 0.35f), 2.dp.toPx(), Offset(cx + cos(rad) * rRing, cy + sin(rad) * rRing))
-                }
-            } else if (r.ordinal >= Rarity.Uncommon.ordinal) {
-                val maxR = size.minDimension * (if (r == Rarity.Legendary) 0.88f else 0.56f)
-                val rings = if (r == Rarity.Legendary) 3 else if (r == Rarity.Epic) 2 else 1
-                for (ring in 1..rings) {
-                    val rr = maxR * (ring / (rings + 0.35f))
-                    val step = if (r == Rarity.Legendary) 12 else 18
-                    for (deg in 0 until 360 step step) {
-                        val rad = ((deg + spin * (if (ring % 2 == 0) -0.4f else 0.6f)) * PI / 180f).toFloat()
-                        val col = if (r == Rarity.Legendary && ring == 1) Color(0xFFD71920) else rCol
-                        drawRect(col.copy(alpha = if (r == Rarity.Legendary) 0.65f else 0.36f), Offset(cx + cos(rad) * rr, cy + sin(rad) * rr), Size(3.dp.toPx(), 3.dp.toPx()))
-                    }
-                }
-                if (r.ordinal >= Rarity.Epic.ordinal) {
-                    val rays = if (r == Rarity.Legendary) 16 else 8
-                    for (i in 0 until rays) {
-                        val rad = ((spin * 0.4f + i * (360f / rays)) * PI / 180f).toFloat()
-                        for (s in 4..14) {
-                            val dist = (s / 14f) * maxR
-                            val col = if (r == Rarity.Legendary && i % 2 == 0) Color(0xFFD71920) else rCol
-                            drawRect(col.copy(alpha = 0.48f), Offset(cx + cos(rad) * dist, cy + sin(rad) * dist), Size(3.dp.toPx(), 3.dp.toPx()))
-                        }
-                    }
-                }
-            }
-        }
+        TreasureJackpotStageCanvas(
+            rarity = if (stage == 2) r else activeTierHighlight,
+            accentColor = stageColor,
+            burstActive = stage == 2,
+            burstProgressSec = burstSec,
+            impactFlash = impactFlash,
+            reducedMotion = reducedMotion,
+            seedKey = reveal.item.id.hashCode() xor reveal.fragmentsGranted,
+            originYFraction = 0.40f,
+            modifier = Modifier.fillMaxSize()
+        )
 
         val revealPalette = remember { FolklorePalette() }
         Column(
             Modifier
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
-                .padding(22.dp)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .graphicsLayer {
+                    translationX = shakeX * densityPx
+                    translationY = shakeY * densityPx
+                }
+                .padding(horizontal = 20.dp, vertical = 22.dp)
                 .clip(FolkloreCardShape)
-                .background(revealPalette.stonePanel)
+                .background(revealPalette.stonePanel.copy(alpha = 0.96f))
                 .border(
-                    if (stage == 1 && r == Rarity.Legendary) 2.dp else 1.dp,
-                    if (stage == 0) revealPalette.engravedBorder else rCol,
+                    if (stage == 2 && r.ordinal >= Rarity.Epic.ordinal) 2.dp else 1.2.dp,
+                    if (stage == 0) revealPalette.engravedBorder else stageColor,
                     FolkloreCardShape
                 )
-                .padding(22.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (stage == 0) {
-                PixelSprite(
-                    when (r) {
-                        Rarity.Legendary -> atlas.chestLegendary
-                        Rarity.Epic -> atlas.chestEpic
-                        Rarity.Rare -> atlas.chestRare
-                        Rarity.Uncommon -> atlas.chestUncommon
-                        Rarity.Common -> atlas.chest
-                    },
-                    74.dp
-                )
-                DotValue("OPENING...", fontSize = 20.sp, color = Color.White)
+                Box(
+                    Modifier
+                        .size(92.dp)
+                        .graphicsLayer {
+                            scaleX = chestBounce
+                            scaleY = chestBounce
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    PixelSprite(atlas.chestLegendary, 78.dp)
+                }
+                DotValue("OPENING RELIC...", fontSize = 20.sp, color = Color.White)
+                Text("SPINNING FORTUNE REEL", fontFamily = mono, fontSize = 10.sp, color = revealPalette.slateAsh, letterSpacing = 1.sp)
+            } else if (stage == 1) {
+                // Stage 1: Gambling Roulette Strip under Crimson Selector Needle
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black)
+                        .border(1.dp, if (surgeActive) rCol else revealPalette.engravedBright, CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (surgeActive) revealPalette.dawnCrimson else Color.White))
+                    Text(
+                        if (surgeActive) "OVERDRIVE SURGE DETECTED!!" else "ROULETTE SPINNING...",
+                        fontFamily = mono,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (surgeActive) rCol else Color.White,
+                        letterSpacing = 1.sp
+                    )
+                }
+
+                // Horizontal Casino Roulette Frame (only renders visible cards near needle; zero wrapping)
+                BoxWithConstraints(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(114.dp)
+                        .clip(FolkloreCardShape)
+                        .background(Color.Black)
+                        .border(1.5.dp, if (surgeActive) rCol else revealPalette.engravedBright, FolkloreCardShape)
+                ) {
+                    val viewportW = maxWidth
+                    val cardW = 76.dp
+                    val gap = 8.dp
+                    val stepPx = (cardW + gap).value * densityPx
+                    val centerOffsetPx = ((viewportW - cardW) * 0.5f).value * densityPx
+                    val currentPos = scrollIndexAnim.value
+                    val minVisible = (floor(currentPos).toInt() - 3).coerceAtLeast(0)
+                    val maxVisible = (floor(currentPos).toInt() + 4).coerceAtMost(stripItems.lastIndex)
+
+                    for (cardIdx in minVisible..maxVisible) {
+                        key(cardIdx) {
+                            val cardItem = stripItems[cardIdx]
+                            val cCol = when (cardItem.rarity) {
+                                Rarity.Common -> Color.White
+                                else -> rarityColor(cardItem.rarity)
+                            }
+                            val cardX = centerOffsetPx + (cardIdx - currentPos) * stepPx
+                            Column(
+                                Modifier
+                                    .align(Alignment.CenterStart)
+                                    .graphicsLayer { translationX = cardX }
+                                    .width(cardW)
+                                    .height(90.dp)
+                                    .clip(FolklorePillShape)
+                                    .background(Color(0xFF101014))
+                                    .border(
+                                        if (cardItem.rarity.ordinal >= Rarity.Epic.ordinal) 1.5.dp else 1.dp,
+                                        cCol.copy(alpha = if (cardItem.rarity == Rarity.Common) 0.45f else 0.90f),
+                                        FolklorePillShape
+                                    )
+                                    .padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                                    RewardPreviewVisual(cardItem, atlas, 46.dp)
+                                }
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(cCol)
+                                )
+                            }
+                        }
+                    }
+
+                    // Center Crimson Selector Needle + Top/Bottom Caps
+                    Box(
+                        Modifier
+                            .align(Alignment.Center)
+                            .width(2.5.dp)
+                            .fillMaxHeight()
+                            .background(revealPalette.dawnCrimson)
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 2.dp)
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(revealPalette.dawnCrimson)
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 2.dp)
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(revealPalette.dawnCrimson)
+                    )
+                }
+
+                // Live Rarity Escalation Ladder
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Rarity.entries.forEach { ladderR ->
+                        val lit = activeTierHighlight.ordinal >= ladderR.ordinal
+                        val lCol = if (ladderR == Rarity.Common) Color.White else rarityColor(ladderR)
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .background(if (lit) lCol.copy(alpha = 0.22f) else Color.Black)
+                                .border(1.dp, if (lit) lCol else revealPalette.engravedBorder, CircleShape)
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                ladderR.label.take(3),
+                                fontFamily = mono,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (lit) lCol else revealPalette.mutedDim
+                            )
+                        }
+                    }
+                }
+
+                FolkloreActionButton("SLAM OPEN >>", revealPalette, modifier = Modifier.fillMaxWidth()) {
+                    audio.play(SoundCue.ButtonClick)
+                    skipRequested = true
+                }
             } else {
+                // Stage 2: Climax Presentation
                 Row(
                     Modifier
                         .clip(CircleShape)
@@ -1092,37 +1411,38 @@ internal fun LootRevealOverlay(
                     Box(Modifier.size(6.dp).clip(CircleShape).background(if (r == Rarity.Legendary) revealPalette.dawnCrimson else rCol))
                     Text(
                         when (r) {
-                            Rarity.Legendary -> "LEGENDARY DISCOVERY"
-                            Rarity.Epic -> "EPIC REWARD"
-                            Rarity.Rare -> "RARE REWARD"
+                            Rarity.Legendary -> "LEGENDARY JACKPOT!!"
+                            Rarity.Epic -> "EPIC TREASURE!!"
+                            Rarity.Rare -> "RARE DISCOVERY"
                             Rarity.Uncommon -> "UNCOMMON REWARD"
                             Rarity.Common -> "COMMON REWARD"
                         },
                         fontFamily = mono,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (r == Rarity.Legendary) Color.White else rCol,
+                        color = if (r == Rarity.Legendary) GoldC else rCol,
                         letterSpacing = 1.sp
                     )
                 }
 
-                val itemBmp = reveal.item.enemySkinId?.let { sId ->
-                    FolkloreCatalog.skinsById[sId]?.let { atlas.spriteFor(it.enemy, it, false).a }
-                } ?: atlas.chestOpen
                 Box(
                     Modifier
-                        .size(104.dp)
-                        .clip(FolklorePillShape)
+                        .size(112.dp)
+                        .graphicsLayer {
+                            scaleX = chestBounce
+                            scaleY = chestBounce
+                        }
+                        .clip(FolkloreCardShape)
                         .background(Color.Black)
-                        .border(1.dp, rCol.copy(alpha = 0.7f), FolklorePillShape),
+                        .border(if (r.ordinal >= Rarity.Epic.ordinal) 2.dp else 1.2.dp, rCol.copy(alpha = 0.85f), FolkloreCardShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    PixelSprite(itemBmp, 74.dp)
+                    RewardPreviewVisual(reveal.item, atlas, 78.dp)
                 }
 
                 DotValue(
                     reveal.item.title.uppercase(),
-                    fontSize = if (r == Rarity.Legendary) 22.sp else 19.sp,
+                    fontSize = if (r == Rarity.Legendary) 21.sp else 18.5.sp,
                     color = if (r == Rarity.Legendary) GoldC else Color.White
                 )
 
@@ -1154,7 +1474,26 @@ internal fun LootRevealOverlay(
 
                 Spacer(Modifier.height(4.dp))
 
-                if (r == Rarity.Legendary) {
+                if (remainingChests > 0 && onOpenNext != null) {
+                    FolklorePrimaryPlayButton(
+                        label = "OPEN NEXT CHEST ($remainingChests LEFT)",
+                        palette = revealPalette,
+                        showPlayIcon = false,
+                        onClick = {
+                            audio.play(SoundCue.ButtonClick)
+                            onOpenNext()
+                        }
+                    )
+                    FolkloreActionButton(
+                        label = "CONTINUE",
+                        palette = revealPalette,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            audio.play(SoundCue.ButtonClick)
+                            onClose()
+                        }
+                    )
+                } else if (r == Rarity.Legendary) {
                     FolklorePrimaryPlayButton(
                         label = "Continue",
                         palette = revealPalette,

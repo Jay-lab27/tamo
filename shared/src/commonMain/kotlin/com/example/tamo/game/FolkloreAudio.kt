@@ -7,7 +7,7 @@ import kotlin.random.Random
 enum class SoundCue {
     Salt, Slash, Lightning, WaterSplash, Balisong, AntingPulse,
     Hit, Kill, GemPickup, CoinPickup, Heal, Hurt,
-    LevelUp, ChestTick, ChestOpen, BossRoar, Warning,
+    LevelUp, ChestTick, ChestShake, ChestEscalate, ChestCoinTick, ChestOpen, BossRoar, Warning,
     Purify, Freeze, Revive, StartRun, ButtonClick,
     RevealCommon, RevealUncommon, RevealRare, RevealEpic, RevealLegendary,
     AchievementUnlock
@@ -26,6 +26,9 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
         const val BASE_BPM = 116f
         private val GEM_PENTATONIC = floatArrayOf(
             587.33f, 698.46f, 783.99f, 880.00f, 1046.50f, 1174.66f, 1396.91f, 1567.98f
+        )
+        private val CHEST_TICK_SCALE = floatArrayOf(
+            523.25f, 587.33f, 659.25f, 739.99f, 880.00f, 987.77f, 1174.66f, 1318.51f, 1479.98f, 1760.00f, 1975.53f
         )
         // 32-step (4-bar, 8 eighth notes/bar) composed D-minor kulintang melody (-1f = breathe rest)
         private val EXPLORE_MELODY = floatArrayOf(
@@ -109,9 +112,11 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
     private var leadRingAge = 10f
     private var prevStep = -1
 
-    // Gem pickup pentatonic streak
+    // Gem pickup & roulette tick ascending streaks
     private var gemStreak = 0
     private var gemResetAt = 0f
+    private var chestTickStreak = 0
+    private var chestTickResetAt = 0f
 
     // Music oscillator phases & wind filter
     private var pLead = 0f
@@ -143,6 +148,8 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
             SoundCue.Slash -> 0.09f
             SoundCue.Lightning -> 0.08f
             SoundCue.ButtonClick -> 0.035f
+            SoundCue.ChestTick -> 0.022f
+            SoundCue.ChestCoinTick -> 0.024f
             else -> 0.02f
         }
         val prev = lastCueTime[cue] ?: -10f
@@ -151,11 +158,11 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
 
         // Duck music smoothly under priority stingers without pumping
         if (cue in setOf(
-                SoundCue.LevelUp, SoundCue.ChestOpen, SoundCue.BossRoar, SoundCue.Revive,
+                SoundCue.LevelUp, SoundCue.ChestOpen, SoundCue.ChestEscalate, SoundCue.BossRoar, SoundCue.Revive,
                 SoundCue.StartRun, SoundCue.Purify, SoundCue.RevealEpic, SoundCue.RevealLegendary, SoundCue.AchievementUnlock
             )
         ) {
-            duckHold = if (cue == SoundCue.BossRoar || cue == SoundCue.StartRun || cue == SoundCue.RevealLegendary) 1.05f else 0.55f
+            duckHold = if (cue == SoundCue.BossRoar || cue == SoundCue.StartRun || cue == SoundCue.RevealLegendary || cue == SoundCue.ChestOpen) 1.15f else 0.55f
         }
 
         val v = voices.firstOrNull { !it.active } ?: voices.maxByOrNull { it.age / it.duration } ?: return
@@ -221,10 +228,27 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
                 v.mode = SynthMode.ArpGong; v.duration = 0.56f; v.freq0 = 587.33f; v.freq1 = 1174.66f; v.amp = 0.34f
             }
             SoundCue.ChestTick -> {
-                v.mode = SynthMode.Marimba; v.duration = 0.038f; v.freq0 = 920f * pitchJitter; v.freq1 = 640f; v.amp = 0.17f
+                if (clockSec < chestTickResetAt) {
+                    chestTickStreak = (chestTickStreak + 1).coerceAtMost(CHEST_TICK_SCALE.lastIndex)
+                } else {
+                    chestTickStreak = 0
+                }
+                chestTickResetAt = clockSec + 0.42f
+                val note = CHEST_TICK_SCALE[chestTickStreak] * pitchJitter
+                v.mode = SynthMode.Marimba; v.duration = 0.042f; v.freq0 = note; v.freq1 = note * 1.12f; v.amp = 0.21f
+            }
+            SoundCue.ChestShake -> {
+                v.mode = SynthMode.Drum; v.duration = 0.11f; v.freq0 = 168f * pitchJitter; v.freq1 = 60f; v.lpCut = 0.22f; v.amp = 0.28f * volJitter
+            }
+            SoundCue.ChestEscalate -> {
+                v.mode = SynthMode.Shine; v.duration = 0.44f; v.freq0 = 440.00f; v.freq1 = 1567.98f; v.amp = 0.34f
+            }
+            SoundCue.ChestCoinTick -> {
+                v.mode = SynthMode.Marimba; v.duration = 0.030f; v.freq0 = 1760f * pitchJitter; v.freq1 = 2349.32f * pitchJitter; v.amp = 0.15f * volJitter
             }
             SoundCue.ChestOpen -> {
-                v.mode = SynthMode.ArpGong; v.duration = 0.72f; v.freq0 = 587.33f; v.freq1 = 1479.98f; v.amp = 0.38f
+                chestTickStreak = 0
+                v.mode = SynthMode.ArpGong; v.duration = 0.90f; v.freq0 = 587.33f; v.freq1 = 1760.0f; v.amp = 0.42f
             }
             SoundCue.BossRoar -> {
                 v.mode = SynthMode.Drum; v.duration = 0.80f; v.freq0 = 104f; v.freq1 = 36f; v.lpCut = 0.14f; v.amp = 0.45f
@@ -254,7 +278,8 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
                 v.mode = SynthMode.ArpGong; v.duration = 0.72f; v.freq0 = 440.00f; v.freq1 = 1396.91f; v.amp = 0.38f
             }
             SoundCue.RevealLegendary -> {
-                v.mode = SynthMode.ArpGong; v.duration = 1.15f; v.freq0 = 587.33f; v.freq1 = 1760.00f; v.amp = 0.44f
+                chestTickStreak = 0
+                v.mode = SynthMode.ArpGong; v.duration = 1.48f; v.freq0 = 440.00f; v.freq1 = 2093.00f; v.amp = 0.46f
             }
             SoundCue.AchievementUnlock -> {
                 v.mode = SynthMode.ArpGong; v.duration = 0.60f; v.freq0 = 698.46f; v.freq1 = 1396.91f; v.amp = 0.32f
@@ -395,7 +420,15 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
                         u < 0.66f -> 880.00f
                         else -> 1174.66f
                     }
-                    SoundCue.ChestOpen, SoundCue.RevealEpic -> when {
+                    SoundCue.ChestOpen -> when {
+                        u < 0.16f -> 587.33f
+                        u < 0.32f -> 739.99f
+                        u < 0.48f -> 880.00f
+                        u < 0.64f -> 1174.66f
+                        u < 0.80f -> 1479.98f
+                        else -> 1760.00f
+                    }
+                    SoundCue.RevealEpic -> when {
                         u < 0.18f -> 587.33f
                         u < 0.36f -> 739.99f
                         u < 0.54f -> 880.00f
@@ -403,13 +436,14 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
                         else -> 1479.98f
                     }
                     SoundCue.RevealLegendary -> when {
-                        u < 0.14f -> 440.00f
-                        u < 0.28f -> 587.33f
-                        u < 0.42f -> 698.46f
-                        u < 0.56f -> 880.00f
-                        u < 0.70f -> 1174.66f
-                        u < 0.85f -> 1396.91f
-                        else -> 1760.00f
+                        u < 0.12f -> 440.00f
+                        u < 0.24f -> 587.33f
+                        u < 0.36f -> 659.25f
+                        u < 0.48f -> 880.00f
+                        u < 0.60f -> 1174.66f
+                        u < 0.73f -> 1479.98f
+                        u < 0.86f -> 1760.00f
+                        else -> 2093.00f
                     }
                     SoundCue.RevealRare, SoundCue.AchievementUnlock -> when {
                         u < 0.30f -> 587.33f
@@ -446,11 +480,14 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
                     SynthMode.ArpGong -> {
                         val stepU = when (v.cue) {
                             SoundCue.LevelUp, SoundCue.Heal, SoundCue.Purify, SoundCue.Revive -> (u * 3.5f) % 1f
-                            SoundCue.ChestOpen -> (u * 5f) % 1f
+                            SoundCue.ChestOpen -> (u * 6f) % 1f
+                            SoundCue.RevealLegendary -> (u * 8f) % 1f
                             else -> u
                         }
-                        val noteDecay = exp(-stepU * 3.2f)
-                        (sin(v.phase * twoPi) + 0.32f * sin(v.phase2 * twoPi) * noteDecay) * (0.55f + 0.45f * noteDecay)
+                        val noteDecay = exp(-stepU * 3.1f)
+                        (sin(v.phase * twoPi) +
+                            0.34f * sin(v.phase2 * twoPi) * noteDecay +
+                            0.18f * sin(v.phase3 * twoPi) * noteDecay) * (0.55f + 0.45f * noteDecay)
                     }
                     SynthMode.Drum -> {
                         v.rngState = v.rngState * 1664525 + 1013904223
@@ -471,6 +508,7 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
                 }
                 val cueGain = when (v.cue) {
                     SoundCue.BossRoar, SoundCue.LevelUp, SoundCue.AchievementUnlock,
+                    SoundCue.ChestOpen, SoundCue.ChestEscalate,
                     SoundCue.RevealRare, SoundCue.RevealEpic, SoundCue.RevealLegendary, SoundCue.Warning -> voiceBus
                     else -> sfxBus
                 }

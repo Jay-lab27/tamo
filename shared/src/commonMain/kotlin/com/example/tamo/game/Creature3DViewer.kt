@@ -328,36 +328,62 @@ internal fun Creature3DInspector(
                 val cosP = cos(pitch); val sinP = sin(pitch)
                 val bobY = sin(animTime * 2.4f) * 0.30f
 
-                // Nothing-OS tactical micro dot-matrix backdrop & datum grid (zero blurry gradients)
+                // Subtle horizon stage floor & Nothing-OS tactical micro dot-matrix backdrop
+                val horizonY = cy + model.span * baseUnit * 0.24f
+                drawRect(
+                    color = accent.copy(alpha = if (locked) 0.03f else 0.07f),
+                    topLeft = Offset(0f, horizonY),
+                    size = Size(size.width, size.height - horizonY)
+                )
+                drawRect(
+                    color = accent.copy(alpha = if (locked) 0.12f else 0.22f),
+                    topLeft = Offset(0f, horizonY),
+                    size = Size(size.width, 1.5f)
+                )
+
                 val dotStep = 20f
-                val dotCol = accent.copy(alpha = if (locked) 0.10f else 0.14f)
+                val dotCol = accent.copy(alpha = if (locked) 0.10f else 0.15f)
                 var gx = dotStep
                 while (gx < size.width) {
                     var gy = dotStep
-                    while (gy < size.height) {
+                    while (gy < horizonY) {
                         drawRect(dotCol, Offset(gx - 0.75f, gy - 0.75f), Size(1.5f, 1.5f))
                         gy += dotStep
                     }
                     gx += dotStep
                 }
 
-                // Pixel-stepped turntable base ring & crosshair under figurine
+                // Pixel-stepped stone pedestal & turntable base ring under figurine
                 val ringY = cy + model.span * baseUnit * 0.45f
-                val ringRx = model.span * baseUnit * 0.44f
-                val ringRy = ringRx * 0.32f
-                for (deg in 0 until 360 step 12) {
+                val ringRx = model.span * baseUnit * 0.46f
+                val ringRy = ringRx * 0.30f
+                val plinthRows = 6
+                for (r in -plinthRows..plinthRows) {
+                    val norm = r.toFloat() / plinthRows
+                    val wFrac = sqrt((1f - norm * norm).coerceAtLeast(0f))
+                    val barW = ringRx * 1.72f * wFrac
+                    val py = ringY + norm * ringRy * 0.92f
+                    val col = if (abs(r) == plinthRows) Color(0xFF283036) else Color(0xFF15191D)
+                    drawRect(col, Offset(cx - barW / 2f, py), Size(barW, 3f))
+                }
+                for (deg in 0 until 360 step 10) {
                     val rad = deg * (PI.toFloat() / 180f) + yaw
                     val px = ((cx + cos(rad) * ringRx) / 2f).roundToInt() * 2f
                     val py = ((ringY + sin(rad) * ringRy) / 2f).roundToInt() * 2f
-                    drawRect(accent.copy(alpha = 0.28f), Offset(px, py), Size(2.5f, 2.5f))
-                }
-                // Stepped pixel shadow beneath creature
-                for (row in -2..2) {
-                    val barW = ringRx * 1.1f * (1f - abs(row) * 0.22f)
+                    val major = deg % 90 == 0
                     drawRect(
-                        Color.Black.copy(alpha = 0.72f),
-                        Offset(cx - barW / 2f, ringY + row * 3f),
-                        Size(barW, 3f)
+                        accent.copy(alpha = if (major) 0.75f else 0.32f),
+                        Offset(px - (if (major) 1f else 0f), py - (if (major) 1f else 0f)),
+                        Size(if (major) 4f else 2.5f, if (major) 4f else 2.5f)
+                    )
+                }
+                // Stepped pixel contact shadow directly beneath creature
+                for (row in -2..2) {
+                    val barW = ringRx * 0.98f * (1f - abs(row) * 0.24f)
+                    drawRect(
+                        Color.Black.copy(alpha = 0.82f),
+                        Offset(cx - barW / 2f, ringY + row * 2.5f),
+                        Size(barW, 2.5f)
                     )
                 }
 

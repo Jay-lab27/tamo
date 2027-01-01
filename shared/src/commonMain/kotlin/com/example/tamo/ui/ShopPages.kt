@@ -64,15 +64,22 @@ fun ShopPage(screen: Screen, s: PrototypeState, n: Navigator) {
                 Text("${item.collection.uppercase()} / ${item.rarity.label.uppercase()}", fontFamily = LocalTamoType.current.mono, color = cosmeticRarityColor(item.rarity, isDark), fontSize = 10.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
                 StatusPill(cosmeticStatusText(item, s), active = item.id in s.owned && item.equipped(s.appearance))
             }
-            Heading(item.name, if (item.collection == "Darkforge" && item.category == "Costumes") "Armor set · helm & mantle included" else item.category)
+            Heading(
+                item.name,
+                when {
+                    item.collection == "Darkforge" && item.category == "Costumes" -> "Armor set · helm & mantle included"
+                    item.collection == "Maharlika" && item.category == "Costumes" -> "Warriors of the Islands · headgear & back gear"
+                    else -> item.category
+                }
+            )
 
             var type by remember { mutableStateOf(s.appearance.type) }
             var compare by remember { mutableStateOf("Try-on") }
-            val armor = item.category == "Costumes" && item.look(s.appearance).costume.isArmor()
+            val hasHeadgear = item.category == "Costumes" && item.look(s.appearance).costume.hasToggleableHeadgear()
             var showHelmet by remember(item.id) { mutableStateOf(s.appearance.helmetVisible) }
             val preview = if (compare == "Try-on") item.look(s.appearance.withType(type)).copy(helmetVisible = showHelmet) else s.appearance.withType(type)
 
-            val isDarkStage = item.collection == "Darkforge" || item.category == "Auras"
+            val isDarkStage = item.collection == "Darkforge" || item.collection == "Maharlika" || item.category == "Auras"
             Panel(dark = isDarkStage, accent = isDarkStage) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Avatar(preview, 165.dp, interactive = true)
@@ -85,8 +92,13 @@ fun ShopPage(screen: Screen, s: PrototypeState, n: Navigator) {
                         val entries = CharacterType.entries
                         type = entries[(entries.indexOf(type) + 1) % entries.size]
                     }
-                    if (armor) {
-                        ChipPill(if (showHelmet) "Helm on" else "Face visible", showHelmet) {
+                    if (hasHeadgear) {
+                        val isPlate = item.look(s.appearance).costume.isArmor()
+                        ChipPill(
+                            if (showHelmet) (if (isPlate) "Helm on" else "Headgear on")
+                            else (if (isPlate) "Face visible" else "Headgear off"),
+                            showHelmet
+                        ) {
                             showHelmet = !showHelmet
                             if (item.id in s.owned && item.equipped(s.appearance)) s.appearance = s.appearance.copy(helmetVisible = showHelmet)
                         }
@@ -104,7 +116,7 @@ fun ShopPage(screen: Screen, s: PrototypeState, n: Navigator) {
             if (owned) {
                 if(!item.equipped(s.appearance))Primary("Equip item", signal = true) {
                     if (s.equipCosmetic(item.id)) {
-                        if (armor) s.appearance = s.appearance.copy(helmetVisible = showHelmet)
+                        if (hasHeadgear) s.appearance = s.appearance.copy(helmetVisible = showHelmet)
                         n.notify("${item.name} equipped")
                     }
                 }
@@ -137,12 +149,12 @@ fun ShopPage(screen: Screen, s: PrototypeState, n: Navigator) {
                         when (s.purchaseCosmetic(item.id)) {
                             PurchaseResult.Purchased -> {
                                 s.equipCosmetic(item.id)
-                                if (armor) s.appearance = s.appearance.copy(helmetVisible = showHelmet)
+                                if (hasHeadgear) s.appearance = s.appearance.copy(helmetVisible = showHelmet)
                                 n.go(Route.ShopUnlock, item.id)
                             }
                             PurchaseResult.AlreadyOwned -> {
                                 s.equipCosmetic(item.id)
-                                if (armor) s.appearance = s.appearance.copy(helmetVisible = showHelmet)
+                                if (hasHeadgear) s.appearance = s.appearance.copy(helmetVisible = showHelmet)
                                 n.notify("Owned item equipped")
                             }
                             else -> n.notify("Purchase was not completed. Check your coins and unlock requirements.")

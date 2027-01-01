@@ -114,6 +114,26 @@ val CosmeticCatalog:List<Cosmetic> = buildList {
     addItem("Ashfall embers","Auras","Darkforge",1300,7,10,CosmeticRarity.Legendary,"A quiet drift of copper sparks and grey ash around your companion."){it.copy(aura=CharacterAura.Ashfall)}
     addItem("Pale wisp ring","Auras","Darkforge",1700,9,25,CosmeticRarity.Legendary,"Pale blue wisps rise from a broken ground ring. A subtle effect behind your character."){it.copy(aura=CharacterAura.Wisp)}
 
+    fun maharlika(name:String,style:CostumeStyle,price:Int,level:Int,sessions:Int,rarity:CosmeticRarity,story:String)=addItem(name,"Costumes","Maharlika",price,level,sessions,rarity,
+        "$story Distinct male and female regional cuts with matching headwear and back regalia. Headgear visibility is optional; all pieces are cosmetic."){
+        it.copy(costume=style,shopTop=ShopTop.None,shopBottom=ShopBottom.None,shopShoes=ShopShoes.None,headwear=Headwear.None,helmetVisible=true)
+    }
+    maharlika("Visayan Pintado",CostumeStyle.VisayanPintado,420,1,0,CosmeticRarity.Everyday,"Boxer Codex batok ink and checkered patadyong weave with a piña kimona or open badu war vest.")
+    maharlika("Highland Kalasag",CostumeStyle.HighlandKalasag,640,3,0,CosmeticRarity.Rare,"Cordillera backstrap crimson weave, Kalinga feathered crest or bongol beads, and a hardwood kalasag.")
+    maharlika("Tagalog Maginoo",CostumeStyle.TagalogMaginoo,780,4,0,CosmeticRarity.Rare,"Boxer Codex red-gold baro and loose indigo salawal paired with a creamy jusi bolero, tapis and gold comb.")
+    maharlika("Lanao Langkit",CostumeStyle.LanaoLangkit,1050,6,10,CosmeticRarity.Epic,"Mariga warrior crimson and deep plum silk with emerald langkit tapestry, okir trim and kampilan scabbard.")
+    maharlika("Dreamweaver T'nalak",CostumeStyle.TboliDreamweaver,1200,7,10,CosmeticRarity.Epic,"Sacred tri-color abaca ikat of Lake Sebu with obsidian geometric patterns, seed-bead bib and brass suwat.")
+    maharlika("Lakan Bukang-Liwayway",CostumeStyle.LakanBukangLiwayway,1950,10,25,CosmeticRarity.Legendary,"Hammered solar gold karap cuirass, panolong pauldrons, crimson tapis and an eight-rayed sinag diadem.")
+    addItem("Crimson putong","Headwear","Maharlika",180,1,rarity=CosmeticRarity.Everyday,description="Hand-knotted scarlet and gold warrior headcloth worn low above the brow so your hairstyle stays visible."){it.copy(headwear=Headwear.PutongCrimson)}
+    addItem("Pis siyabit headwrap","Headwear","Maharlika",320,3,rarity=CosmeticRarity.Rare,description="Tausug-inspired geometric tapestry cloth folded into a ceremonial warrior turban."){it.copy(headwear=Headwear.PisSiyabit)}
+    addItem("Gilded sinag diadem","Headwear","Maharlika",540,6,rarity=CosmeticRarity.Epic,description="Pre-colonial hammered-gold sun-ray fillet set with a central carnelian cabochon."){it.copy(headwear=Headwear.SinagCrown)}
+    addItem("Woven anahaw sandals","Shoes","Maharlika",160,1,rarity=CosmeticRarity.Everyday,description="Braided abaca-and-leather warrior sandals laced across the ankle; fits free clothes and costumes."){it.copy(shopShoes=ShopShoes.Sandals)}
+    addItem("Alampay weaver shawl","Back pieces","Maharlika",320,2,rarity=CosmeticRarity.Rare,description="Scarlet-and-gold handwoven ceremonial shoulder shawl framing both arms with split trailing hems."){it.copy(backWear=BackWear.Alampay)}
+    addItem("Carved kalasag shield","Back pieces","Maharlika",380,3,rarity=CosmeticRarity.Rare,description="Elongated Philippine hardwood war shield inlaid with pale ivory okir patterns slung across the back."){it.copy(backWear=BackWear.Kalasag)}
+    addItem("Kampilan warblade","Back pieces","Maharlika",580,5,rarity=CosmeticRarity.Epic,description="Long single-edged Maranao blade with its signature bifurcated hilt and crimson tuft sheathed behind the torso."){it.copy(backWear=BackWear.Kampilan)}
+    addItem("Alitaptap grove","Auras","Maharlika",950,5,10,CosmeticRarity.Epic,"Warm enchanted balete fireflies and amber motes drifting softly behind your hero."){it.copy(aura=CharacterAura.Fireflies)}
+    addItem("Sinag ng Bathala","Auras","Maharlika",1800,10,25,CosmeticRarity.Legendary,"Rotating eight-rayed pre-colonial solar mandala halo and golden incense sparks behind your character."){it.copy(aura=CharacterAura.Sinag)}
+
 }
 val ShopCategories=listOf("All","Costumes","Tops","Bottoms","Shoes","Headwear","Accessories","Back pieces","Auras")
 val ShopCollections=CosmeticCatalog.map{it.collection}.distinct()

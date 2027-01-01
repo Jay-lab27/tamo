@@ -27,7 +27,7 @@ internal fun FolkloreArmoryScreen(
     nav: Navigator,
     initialSubTab: Int = 0, // 0 WARDROBE, 1 SHOP, 2 LOOK, 3 COMBAT FX
     embedded: Boolean = false,
-    onOpenVault: () -> Unit = {}
+    onOpenVault: (() -> Unit)? = null
 ) {
     val meta = state.folkloreMeta
     @Suppress("UNUSED_EXPRESSION") state.folkloreMetaVersion
@@ -86,7 +86,7 @@ internal fun FolkloreArmoryScreen(
         },
         extraTabContent = {
             CosmeticLoadoutTabContent(state, atlas, audio, nav)
-            if (onOpenVault != {}) {
+            if (onOpenVault != null) {
                 FolkloreActionButton(
                     "OPEN RELIC VAULT & FRAGMENT FORGE",
                     palette,

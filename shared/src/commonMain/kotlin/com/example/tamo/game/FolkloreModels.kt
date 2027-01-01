@@ -107,7 +107,7 @@ enum class RealmTheme(
         bgHex = 0xFF091210,
         tintHex = 0xFF14281E,
         accentHex = 0xFF4AF2D8,
-        groundPalette = listOf(0xFF0B1611, 0xFF0F1E17, 0xFF13261D, 0xFF193024, 0xFF0E1813, 0xFF161E18, 0xFF131C1B, 0xFF1C2726),
+        groundPalette = listOf(0xFF13221F, 0xFF1B332A, 0xFF254736, 0xFF396646, 0xFF241D1A, 0xFF382C24, 0xFF1A2B36, 0xFF315261),
         weather = WeatherType.Fireflies,
         defaultBoss = EnemyType.Bakunawa
     ),
@@ -118,7 +118,7 @@ enum class RealmTheme(
         bgHex = 0xFF14100D,
         tintHex = 0xFF281C14,
         accentHex = 0xFFFFCF4A,
-        groundPalette = listOf(0xFF16110D, 0xFF1D1610, 0xFF241B14, 0xFF2D2218, 0xFF181411, 0xFF211A15, 0xFF1E1D1B, 0xFF2B2722),
+        groundPalette = listOf(0xFF1E1613, 0xFF2A201A, 0xFF3B2D23, 0xFF523E2F, 0xFF1A261E, 0xFF2D402C, 0xFF2C2A31, 0xFF484452),
         weather = WeatherType.Mist,
         defaultBoss = EnemyType.AncientAswang
     ),
@@ -129,7 +129,7 @@ enum class RealmTheme(
         bgHex = 0xFF0B1319,
         tintHex = 0xFF152530,
         accentHex = 0xFF7BE8B4,
-        groundPalette = listOf(0xFF0D171D, 0xFF111F26, 0xFF16272F, 0xFF1C3039, 0xFF0F1C20, 0xFF15262B, 0xFF1A292E, 0xFF21343A),
+        groundPalette = listOf(0xFF131F29, 0xFF1A2D38, 0xFF243E46, 0xFF365C5F, 0xFF1C2D26, 0xFF2E4A3C, 0xFF253042, 0xFF425670),
         weather = WeatherType.Mist,
         defaultBoss = EnemyType.MariaMakiling
     ),
@@ -140,7 +140,7 @@ enum class RealmTheme(
         bgHex = 0xFF0A1416,
         tintHex = 0xFF14262A,
         accentHex = 0xFF6CD6FF,
-        groundPalette = listOf(0xFF0B181A, 0xFF0F2124, 0xFF13292D, 0xFF193338, 0xFF0E1D18, 0xFF152821, 0xFF1A2A2D, 0xFF23393D),
+        groundPalette = listOf(0xFF112126, 0xFF183038, 0xFF21424A, 0xFF33636B, 0xFF1A2C21, 0xFF2C4D34, 0xFF203B52, 0xFF4D8499),
         weather = WeatherType.MonsoonRain,
         defaultBoss = EnemyType.Bakunawa
     ),
@@ -151,7 +151,7 @@ enum class RealmTheme(
         bgHex = 0xFF131117,
         tintHex = 0xFF231D2B,
         accentHex = 0xFFFFB84D,
-        groundPalette = listOf(0xFF141219, 0xFF1B1822, 0xFF221E2A, 0xFF2B2635, 0xFF19181D, 0xFF242229, 0xFF28252E, 0xFF332F3B),
+        groundPalette = listOf(0xFF1A1722, 0xFF252130, 0xFF332D42, 0xFF4A425C, 0xFF1D2B24, 0xFF334D3A, 0xFF332924, 0xFF594738),
         weather = WeatherType.Sunbeams,
         defaultBoss = EnemyType.ApolakiTrial
     ),
@@ -162,7 +162,7 @@ enum class RealmTheme(
         bgHex = 0xFF071314,
         tintHex = 0xFF0E2326,
         accentHex = 0xFF56F2D6,
-        groundPalette = listOf(0xFF081415, 0xFF0C1B1D, 0xFF102426, 0xFF162E30, 0xFF0A1A17, 0xFF112622, 0xFF132428, 0xFF1B3036),
+        groundPalette = listOf(0xFF0E1D22, 0xFF142A30, 0xFF1D3B40, 0xFF2E5C61, 0xFF211A18, 0xFF382C25, 0xFF17353D, 0xFF3B7A80),
         weather = WeatherType.FloatingSpores,
         defaultBoss = EnemyType.SarimanokGuardian
     ),
@@ -173,7 +173,7 @@ enum class RealmTheme(
         bgHex = 0xFF180A09,
         tintHex = 0xFF2B100D,
         accentHex = 0xFFFF6E38,
-        groundPalette = listOf(0xFF180C0A, 0xFF21110E, 0xFF2A1511, 0xFF361B15, 0xFF1C1311, 0xFF261A17, 0xFF2E1E1A, 0xFF3D251E),
+        groundPalette = listOf(0xFF1F1214, 0xFF2B191B, 0xFF3C2221, 0xFF54312B, 0xFF271F26, 0xFF3E323D, 0xFF8C2F1B, 0xFFFF8238),
         weather = WeatherType.VolcanicEmbers,
         defaultBoss = EnemyType.ApolakiTrial
     )

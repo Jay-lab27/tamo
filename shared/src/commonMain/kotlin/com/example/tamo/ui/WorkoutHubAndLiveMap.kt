@@ -508,26 +508,18 @@ fun LiveGpsTrackingScreen(
             }
             val avgPaceDisplay = if (imperial) formatImperialPace(uiState.avgSpeedKmh) else uiState.avgPaceText
             val curPaceDisplay = if (imperial) formatImperialPace(uiState.currentSpeedKmh) else uiState.currentPaceText
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                TelemetryMetricBlock(
-                    value = clock(s.activitySeconds),
-                    label = "TIME",
-                    valueColor = ink,
-                    labelColor = muted,
-                    modifier = Modifier.weight(1.1f)
-                )
-                if (showGpsUi) {
-                    TelemetryMetricBlock(
-                        value = if (isSpeedPrimary) number(speedDisplay) else avgPaceDisplay,
-                        label = if (isSpeedPrimary) if (imperial) "SPEED (MPH)" else "SPEED (KM/H)" else if (imperial) "AVG PACE (/MI)" else "AVG PACE (/KM)",
-                        valueColor = ink,
-                        labelColor = muted,
-                        modifier = Modifier.weight(1f)
-                    )
+            val isHiking = s.activityType == "Hiking"
+            if (isHiking && showGpsUi) {
+                // Dedicated high-contrast outdoor Live Hiking telemetry HUD
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Kicker("OUTDOOR HIKING TELEMETRY", red = true)
+                    StatusPill(tracker.altitudeSource.badge, active = tracker.altitudeSource.measured)
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
                     TelemetryMetricBlock(
                         value = shareDistance(distDisplay),
                         label = if (imperial) "DISTANCE (MI)" else "DISTANCE (KM)",
@@ -535,14 +527,88 @@ fun LiveGpsTrackingScreen(
                         labelColor = muted,
                         modifier = Modifier.weight(1f)
                     )
-                } else {
                     TelemetryMetricBlock(
-                        value = "$liveKcal",
-                        label = "EST. KCAL",
+                        value = clock(s.activitySeconds),
+                        label = "ELAPSED TIME",
                         valueColor = ink,
                         labelColor = muted,
+                        modifier = Modifier.weight(1.1f)
+                    )
+                    TelemetryMetricBlock(
+                        value = tracker.currentAltitudeM?.let { "${it.roundToInt()}m" } ?: "—",
+                        label = "ALTITUDE",
+                        valueColor = ink,
+                        labelColor = muted,
+                        modifier = Modifier.weight(0.9f)
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    TelemetryMetricBlock(
+                        value = "+${tracker.elevationGainM.roundToInt()}m",
+                        label = "ELEV GAIN",
+                        valueColor = primaryRed,
+                        labelColor = muted,
+                        compact = true,
                         modifier = Modifier.weight(1f)
                     )
+                    TelemetryMetricBlock(
+                        value = "${number(speedDisplay)} ${if (imperial) "mph" else "km/h"}",
+                        label = "CUR SPEED",
+                        valueColor = ink,
+                        labelColor = muted,
+                        compact = true,
+                        modifier = Modifier.weight(1.1f)
+                    )
+                    TelemetryMetricBlock(
+                        value = if (tracker.elevationGainM >= 5.0) "${tracker.verticalAscentMph.roundToInt()}m/h" else "${number(tracker.avgGradientPct)}%",
+                        label = if (tracker.elevationGainM >= 5.0) "ASCENT RATE" else "AVG GRADE",
+                        valueColor = ink,
+                        labelColor = muted,
+                        compact = true,
+                        modifier = Modifier.weight(0.9f)
+                    )
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    TelemetryMetricBlock(
+                        value = clock(s.activitySeconds),
+                        label = "TIME",
+                        valueColor = ink,
+                        labelColor = muted,
+                        modifier = Modifier.weight(1.1f)
+                    )
+                    if (showGpsUi) {
+                        TelemetryMetricBlock(
+                            value = if (isSpeedPrimary) number(speedDisplay) else avgPaceDisplay,
+                            label = if (isSpeedPrimary) if (imperial) "SPEED (MPH)" else "SPEED (KM/H)" else if (imperial) "AVG PACE (/MI)" else "AVG PACE (/KM)",
+                            valueColor = ink,
+                            labelColor = muted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TelemetryMetricBlock(
+                            value = shareDistance(distDisplay),
+                            label = if (imperial) "DISTANCE (MI)" else "DISTANCE (KM)",
+                            valueColor = ink,
+                            labelColor = muted,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        TelemetryMetricBlock(
+                            value = "$liveKcal",
+                            label = "EST. KCAL",
+                            valueColor = ink,
+                            labelColor = muted,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 

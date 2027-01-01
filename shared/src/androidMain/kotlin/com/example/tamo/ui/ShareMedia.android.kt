@@ -1,11 +1,14 @@
 package com.example.tamo.ui
 
+import android.Manifest
 import android.content.*
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.*
@@ -71,20 +75,48 @@ import kotlinx.coroutines.*
             }}.onSuccess{routeCallback(it);result("GPX route added. Your saved measurements are unchanged.")}.onFailure{result(it.message?:"Could not open the route.")}
         }
     }
-    return remember(context,photo,camera,route){object:ShareMedia {
-        override val supported=true
-        override fun choosePhoto(){
-            runCatching { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                .onFailure { result("Gallery picker is unavailable on this device.") }
+    fun launchCameraCapture() {
+        runCatching {
+            val dir = File(context.cacheDir, "share-cards").apply { mkdirs() }
+            val file = File(dir, "capture-${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".sharefiles", file)
+            pendingCaptureUri = uri
+            camera.launch(uri)
+        }.onFailure { result("Camera is unavailable on this device.") }
+    }
+    fun launchGalleryPicker() {
+        runCatching { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            .onFailure { result("Gallery picker is unavailable on this device.") }
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCameraCapture()
+        else result("Camera permission denied. Allow Camera in Settings → App permissions.")
+    }
+    val galleryPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val allowed = grants.values.any { it } || hasAndroidGalleryPermission(context)
+        if (allowed || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            launchGalleryPicker()
+        } else {
+            result("Photos permission denied. Allow Photos & gallery in Settings → App permissions.")
         }
-        override fun takePhoto(){
-            runCatching {
-                val dir = File(context.cacheDir, "share-cards").apply { mkdirs() }
-                val file = File(dir, "capture-${System.currentTimeMillis()}.jpg")
-                val uri = FileProvider.getUriForFile(context, context.packageName + ".sharefiles", file)
-                pendingCaptureUri = uri
-                camera.launch(uri)
-            }.onFailure { result("Camera is unavailable on this device.") }
+    }
+    return remember(context, photo, camera, route, cameraPermissionLauncher, galleryPermissionLauncher) { object : ShareMedia {
+        override val supported = true
+        override fun choosePhoto() {
+            if (hasAndroidGalleryPermission(context)) {
+                launchGalleryPicker()
+            } else {
+                runCatching { galleryPermissionLauncher.launch(androidGalleryRequestPermissions()) }
+                    .onFailure { launchGalleryPicker() }
+            }
+        }
+        override fun takePhoto() {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                launchCameraCapture()
+            } else {
+                runCatching { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
+                    .onFailure { result("Could not request camera permission.") }
+            }
         }
         override fun chooseRoute(){
             runCatching { route.launch(arrayOf("*/*")) }

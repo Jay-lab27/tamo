@@ -261,6 +261,8 @@ for x in (26,44):
 save('cos_shoes_chalk',g)
 from darkforge_assets import add_darkforge_layers
 add_darkforge_layers(blank,rect,poly,star,save)
+from maharlika_assets import add_maharlika_layers
+add_maharlika_layers(blank,rect,poly,star,save)
 
 for name,text in outputs.items():
  path=DEST/name

@@ -53,13 +53,28 @@ internal fun shareDimensions(ratio: String): Pair<Int, Int> =
     }
 
 private val FlexFilters = listOf("Original", "Mono", "Punch", "Warm", "Fade", "Slate")
+
+private fun shareFilterSwatchBitmap(): ImageBitmap {
+    val bmp = ImageBitmap(48, 48)
+    val canvas = androidx.compose.ui.graphics.Canvas(bmp)
+    val paint = Paint()
+    paint.color = Color(0xFF1F2630)
+    canvas.drawRect(0f, 0f, 48f, 48f, paint)
+    paint.color = Color(0xFFE29D72)
+    canvas.drawRect(0f, 0f, 48f, 22f, paint)
+    paint.color = Color(0xFFD71921)
+    canvas.drawCircle(Offset(31f, 30f), 11f, paint)
+    paint.color = Color(0xFF3E6A8F)
+    canvas.drawCircle(Offset(15f, 34f), 9f, paint)
+    return bmp
+}
 private val FlexModes = listOf(
-    "Photo" to "PHOTO",
-    "Black + red" to "OBSIDIAN",
-    "Minimal" to "MINIMAL",
     "Editorial" to "EDITORIAL",
+    "Black + red" to "OBSIDIAN",
+    "Photo" to "PHOTO",
+    "Minimal" to "MINIMAL",
     "Character" to "HERO",
-    "Transparent" to "CLEAR"
+    "Transparent" to "STICKER"
 )
 
 private val FlexAccent = Color(0xFFFF6668)
@@ -213,8 +228,10 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
             capturePending = false
             cancelCountdown()
             s.sharePhoto = it
-            s.shareTemplate = "Photo"
-            s.photoBackground = true
+            if (s.shareTemplate !in listOf("Editorial", "Photo")) {
+                s.shareTemplate = "Editorial"
+            }
+            s.photoBackground = s.shareTemplate == "Photo"
             s.sharePhotoZoom = 1f
             s.sharePhotoX = 0f
             s.sharePhotoY = 0f
@@ -227,11 +244,36 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
         onResult = { result = it }
     )
 
+    // Auto-attach workout journal gym photo if user attached one and hasn't manually picked a photo yet
+    val photoStorage = LocalPhotoStorage.current
+    LaunchedEffect(s.shareSource, s.shareSessionId, s.savedWorkouts.size) {
+        if (s.sharePhoto == null && s.shareSource in setOf("Workout", "Body Map")) {
+            val targetWorkout = if (s.shareSessionId.isBlank()) s.savedWorkouts.firstOrNull()
+                else s.savedWorkouts.firstOrNull { it.id == s.shareSessionId }
+            val wId = targetWorkout?.id.orEmpty()
+            val label = s.workoutPhotoMap[wId]?.firstOrNull()
+            if (wId.isNotBlank() && label != null && s.shareWorkoutPhotoAutoAppliedId != wId) {
+                val bmp = s.progressPhotos[label] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    photoStorage.loadPhotos(listOf(label))[label]
+                }
+                if (bmp != null) {
+                    s.progressPhotos[label] = bmp
+                    s.sharePhoto = bmp
+                    s.shareWorkoutPhotoAutoAppliedId = wId
+                    s.sharePhotoZoom = 1f; s.sharePhotoX = 0f; s.sharePhotoY = 0f
+                }
+            }
+        }
+    }
+
+    val studioPalette = s.effectiveShareAccent(dark = true)
+    val studioAccentFill = studioPalette.fillDark
+    val studioAccentInk = studioPalette.darkInk
     val cameraSlotActive = liveCameraSupported && s.sharePhoto == null && s.shareTemplate == "Photo"
     val usingLiveCamera = cameraSlotActive && cameraAvailable
-    val showsPhotoBackdrop = s.shareTemplate == "Photo" && s.sharePhoto != null
+    val showsPhotoBackdrop = s.shareTemplate in listOf("Photo", "Editorial") && s.sharePhoto != null
     val hasCameraOrPhoto = usingLiveCamera || showsPhotoBackdrop
-    val controlAccent = if (s.shareTemplate == "Photo") StudioRed else FlexAccent
+    val controlAccent = if (s.shareTemplate == "Photo") StudioRed else studioAccentInk
     LaunchedEffect(hasCameraOrPhoto) {
         if (!hasCameraOrPhoto && activeSubTray == "Filter") {
             activeSubTray = ""
@@ -239,7 +281,7 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
     }
     val dimensions = shareDimensions(s.shareRatio)
     val canExport = media.supported && !busy && !cameraSlotActive && (
-        showsPhotoBackdrop || (s.shareTemplate != "Photo" && s.shareTemplateEnabled && content.hasData)
+        (s.shareTemplate == "Photo" && s.sharePhoto != null) || (s.shareTemplate != "Photo" && s.shareTemplateEnabled && content.hasData)
     )
 
     fun export(share: Boolean) {
@@ -266,6 +308,41 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
         "Portrait" -> "4:5"
         else -> "9:16"
     }
+    val igAspectBadge = when (s.shareRatio) {
+        "Square" -> "1:1 SQ"
+        "Portrait" -> "4:5 IG"
+        else -> "9:16 IG"
+    }
+    val activeQuickDay = remember(s.shareSource, s.shareSessionId, s.shareCustomHeadline, s.savedWorkouts.size) {
+        s.activeFlexQuickDayId()
+    }
+    val todayAutoMatch = remember(s.savedWorkouts.size, s.savedActivities.size, s.plans.size, s.restDays.size, s.workoutActive, s.workoutName) {
+        s.resolveTodayFlex()
+    }
+    fun switchToMirrorMode() {
+        cancelCountdown()
+        trayOpen = false
+        activeSubTray = ""
+        s.shareTemplate = "Photo"
+        s.shareTemplateEnabled = true
+        s.photoBackground = true
+        if (s.shareLayout != "Side" && s.shareLayout != "Strava") {
+            s.shareLayout = "Side"
+        }
+        if (s.shareOverlayAnchor !in setOf("Left", "Right", "Bottom", "Off")) {
+            s.shareOverlayAnchor = "Left"
+        }
+    }
+    fun switchToCardMode() {
+        cancelCountdown()
+        trayOpen = false
+        activeSubTray = ""
+        if (s.shareTemplate == "Photo") {
+            s.shareTemplate = if (s.shareSource == "Rest Day") "Minimal" else "Editorial"
+        }
+        s.shareTemplateEnabled = true
+        s.photoBackground = false
+    }
 
     Column(
         Modifier
@@ -276,87 +353,149 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
             .imePadding()
     ) {
         if (s.shareTemplate == "Photo") {
-            StudioHeader(
-                ratio = aspectTag,
-                live = usingLiveCamera,
-                onBack = { cancelCountdown(); n.back() },
-                onRatio = {
-                    cancelCountdown()
-                    s.shareRatio = when (s.shareRatio) {
-                        "Story" -> "Portrait"
-                        "Portrait" -> "Square"
-                        else -> "Story"
-                    }
-                },
-                optionsOpen = trayOpen,
-                onOptions = { trayOpen = !trayOpen; if (!trayOpen) activeSubTray = "" },
-                brand = "FLEX"
-            )
-        } else {
-        // Card editor controls
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF101112))
+                    .height(52.dp)
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     Modifier
-                        .size(48.dp)
-                        .clickable { n.back() }
+                        .size(44.dp)
+                        .clickable { cancelCountdown(); n.back() }
                         .semantics { contentDescription = "Go back" },
                     contentAlignment = Alignment.Center
                 ) {
                     Glyph("back", Modifier.size(19.dp), color = Color.White)
                 }
 
-                // Template ON/OFF toggle glyph (preserves current template selection!)
-                Box(
+                // Clear 2-Way Mode Toggle: MIRROR (Pose / Camera / Photo) vs CARD (No-photo graphic)
+                Row(
                     Modifier
-                        .size(48.dp)
-                        .clickable { s.shareTemplateEnabled = !s.shareTemplateEnabled }
-                        .semantics { contentDescription = if (s.shareTemplateEnabled) "Hide template overlay" else "Show template overlay" },
-                    contentAlignment = Alignment.Center
+                        .clip(CircleShape)
+                        .background(Color(0xFF191B22))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                        .padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    TemplateOverlayIcon(active = s.shareTemplateEnabled, modifier = Modifier.size(20.dp))
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(studioAccentFill)
+                            .clickable { switchToMirrorMode() }
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("MIRROR", fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = studioPalette.onFillDark)
+                    }
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable { switchToCardMode() }
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("CARD", fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = Color.White.copy(alpha = 0.72f))
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        Modifier
+                            .heightIn(min = 34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF191B22))
+                            .border(0.75.dp, if (s.shareRatio != "Story") studioAccentInk.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                            .clickable {
+                                cancelCountdown()
+                                s.shareRatio = when (s.shareRatio) {
+                                    "Story" -> "Portrait"
+                                    "Portrait" -> "Square"
+                                    else -> "Story"
+                                }
+                            }
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(igAspectBadge, fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (s.shareRatio != "Story") studioAccentInk else Color.White)
+                    }
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (trayOpen) studioAccentFill.copy(alpha = 0.22f) else Color(0xFF191B22))
+                            .border(0.75.dp, if (trayOpen) studioAccentInk else Color.White.copy(alpha = 0.14f), CircleShape)
+                            .clickable { trayOpen = !trayOpen; if (!trayOpen) activeSubTray = "" }
+                            .semantics { contentDescription = "More controls" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Glyph("settings", Modifier.size(16.dp), color = if (trayOpen) studioAccentInk else Color.White)
+                    }
                 }
             }
-
-            // Center ^ Chevron Tray Button (Apple iOS Camera hallmark)
-            val chevronRot by animateFloatAsState(if (trayOpen) 180f else 0f, animationSpec = tween(200))
+        } else {
+        // Card editor controls
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 Modifier
-                    .size(48.dp)
-                    .clickable {
-                        trayOpen = !trayOpen
-                        if (!trayOpen) activeSubTray = ""
-                    }
-                    .semantics { contentDescription = "Camera options" },
+                    .size(44.dp)
+                    .clickable { n.back() }
+                    .semantics { contentDescription = "Go back" },
                 contentAlignment = Alignment.Center
+            ) {
+                Glyph("back", Modifier.size(19.dp), color = Color.White)
+            }
+
+            // Clear 2-Way Mode Toggle: MIRROR (Pose / Camera / Photo) vs CARD (No-photo graphic)
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFF14151B))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .padding(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Box(
                     Modifier
-                        .size(28.dp)
                         .clip(CircleShape)
-                        .background(if (trayOpen) FlexFillAccent else Color.White.copy(alpha = 0.14f)),
+                        .clickable { switchToMirrorMode() }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    ChevronIcon(
-                        up = true,
-                        color = Color.White,
-                        modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = chevronRot }
-                    )
+                    Text("MIRROR", fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = Color.White.copy(alpha = 0.72f))
+                }
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(studioAccentFill)
+                        .clickable { switchToCardMode() }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("CARD", fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = studioPalette.onFillDark)
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Aspect ratio quick-cycle (9:16 -> 4:5 -> 1:1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Aspect ratio quick-cycle pill (9:16 -> 4:5 -> 1:1)
                 Box(
                     Modifier
-                        .size(48.dp)
+                        .heightIn(min = 34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF14151B))
+                        .border(0.75.dp, if (s.shareRatio != "Story") studioAccentInk.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
                         .clickable {
                             s.shareRatio = when (s.shareRatio) {
                                 "Story" -> "Portrait"
@@ -364,33 +503,35 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
                                 else -> "Story"
                             }
                         }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                         .semantics { contentDescription = "Aspect ratio $aspectTag" },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        aspectTag,
+                        igAspectBadge,
                         fontFamily = LocalTamoType.current.mono,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (s.shareRatio != "Story") FlexAccent else Color.White
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (s.shareRatio != "Story") studioAccentInk else Color.White
                     )
                 }
 
-                // Bare Save CTA (active for captured photo, gallery photo, or graphic card)
+                // High-contrast Save Pill CTA
                 if (!cameraSlotActive) {
                     Box(
                         Modifier
-                            .height(48.dp)
-                            .padding(horizontal = 4.dp)
-                            .clickable(enabled = canExport) { export(false) },
+                            .heightIn(min = 34.dp)
+                            .clip(CircleShape)
+                            .background(if (canExport) studioAccentFill else Color(0xFF1C1D24))
+                            .clickable(enabled = canExport) { export(false) }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             if (busy) "..." else "Save",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (canExport) FlexAccent else Color.White.copy(alpha = 0.30f),
-                            modifier = Modifier.padding(horizontal = 8.dp)
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (canExport) studioPalette.onFillDark else Color.White.copy(alpha = 0.32f)
                         )
                     }
                 }
@@ -416,6 +557,8 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
             Box(
                 Modifier
                     .size(fitW, fitH)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                     .background(Color.Black)
             ) {
                 // Dark/light checkerboard visible ONLY behind editor preview when CLEAR (Transparent) is active
@@ -466,7 +609,7 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
                 }
 
                 // Pure exportable card layer (ZERO UI buttons inside!)
-                ShareArtwork(
+                FlexCardArtwork(
                     s = s,
                     liveCameraOverlay = cameraSlotActive,
                     showOverlayContent = !cameraSlotActive || cameraAvailable,
@@ -510,25 +653,6 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
                     }
                 }
 
-                // Quick Character switcher hint when viewing graphic template with 0 saved workouts/activities
-                if (!cameraSlotActive && !showsPhotoBackdrop && s.shareTemplateEnabled && !content.hasData && s.shareSource != "Character") {
-                    Box(
-                        Modifier
-                            .align(Alignment.Center)
-                            .padding(top = 68.dp)
-                            .clip(CircleShape)
-                            .background(IosGlass)
-                            .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                            .clickable {
-                                s.shareSource = "Character"
-                                s.shareCharacter = true
-                            }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Text("Show Companion Card", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = FlexAccent)
-                    }
-                }
-
                 val flashAlpha by animateFloatAsState(if (shutterFlash) 0.72f else 0f, animationSpec = tween(90))
                 if (flashAlpha > 0.01f) {
                     Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flashAlpha)))
@@ -536,7 +660,7 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
             }
 
             // Floating Zoom Dial at bottom center (ONLY when ^ tray is closed & Camera/Photo active)
-            if (hasCameraOrPhoto && !trayOpen) {
+            if (hasCameraOrPhoto && !trayOpen && s.shareTemplate == "Photo") {
                 StudioZoomControl(
                     zoom = s.sharePhotoZoom,
                     range = if (usingLiveCamera) zoomRange else 1f..3f,
@@ -594,12 +718,8 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
                                                     .clip(RoundedCornerShape(9.dp))
                                                     .border(if (active) 2.dp else 0.75.dp, if (active) controlAccent else Color.White.copy(alpha = 0.22f), RoundedCornerShape(9.dp))
                                             ) {
-                                                val previewImg = s.sharePhoto
-                                                if (previewImg != null) {
-                                                    Image(previewImg, contentDescription = null, contentScale = ContentScale.Crop, colorFilter = shareColorFilter(filterName), modifier = Modifier.fillMaxSize())
-                                                } else {
-                                                    SamplePhoto(Modifier.fillMaxSize(), colorFilter = shareColorFilter(filterName))
-                                                }
+                                                val previewImg = s.sharePhoto ?: remember { shareFilterSwatchBitmap() }
+                                                Image(previewImg, contentDescription = null, contentScale = ContentScale.Crop, colorFilter = shareColorFilter(filterName), modifier = Modifier.fillMaxSize())
                                             }
                                             Text(filterName, fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) controlAccent else Color.White.copy(alpha = 0.78f))
                                         }
@@ -657,9 +777,10 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
                                     active = s.shareLayout != "Stacked",
                                     onClick = {
                                         s.shareLayout = when (s.shareLayout) {
+                                            "Side" -> "Stacked"
                                             "Stacked" -> "Grid"
                                             "Grid" -> "Strava"
-                                            else -> "Stacked"
+                                            else -> "Side"
                                         }
                                     }
                                 ) { tint -> Glyph("stats", Modifier.size(17.dp), color = tint) }
@@ -726,25 +847,173 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 if (cameraSlotActive && cameraAvailable) {
+                    // Live Mirror Posing Quick Controls: move stats off your body in 1 tap (Left / Right / Bottom / Clean) + Today Auto chip
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val todayChipLabel = "Today · ${todayAutoMatch.label}"
+                        Box(
+                            Modifier
+                                .heightIn(min = 28.dp)
+                                .clip(CircleShape)
+                                .background(studioAccentFill.copy(alpha = 0.22f))
+                                .border(0.75.dp, studioAccentInk, CircleShape)
+                                .clickable { s.applyFlexTodayAuto() }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(todayChipLabel, fontFamily = LocalTamoType.current.mono, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                        }
+                        listOf("Left" to "Left Rail", "Right" to "Right Rail", "Bottom" to "Bottom Bar", "Off" to "Clean Pose").forEach { (anchorId, anchorLabel) ->
+                            val selected = s.shareOverlayAnchor == anchorId
+                            Box(
+                                Modifier
+                                    .heightIn(min = 28.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) Color(0xFF282A33) else Color(0xFF17181E))
+                                    .border(0.75.dp, if (selected) studioAccentInk else Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .clickable {
+                                        s.shareOverlayAnchor = anchorId
+                                        s.shareTemplateEnabled = anchorId != "Off"
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(anchorLabel, fontFamily = LocalTamoType.current.mono, fontSize = 9.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) studioAccentInk else Color.White.copy(alpha = 0.78f), maxLines = 1)
+                            }
+                        }
+                    }
                     StudioTools(
                         grid = gridVisible,
                         timer = timerSeconds,
-                        card = s.shareTemplateEnabled,
+                        card = s.shareTemplateEnabled && s.shareOverlayAnchor != "Off",
                         capabilities = capabilities,
                         light = torchEnabled,
                         exposureOpen = exposureOpen,
                         onGrid = { gridVisible = !gridVisible },
                         onTimer = {
                             cancelCountdown()
-                            timerSeconds = when (timerSeconds) { 0 -> 3; 3 -> 10; else -> 0 }
+                            timerSeconds = when (timerSeconds) { 0 -> 3; 3 -> 5; 5 -> 10; else -> 0 }
                         },
-                        onCard = { s.shareTemplateEnabled = !s.shareTemplateEnabled },
+                        onCard = {
+                            if (s.shareOverlayAnchor == "Off") {
+                                s.shareOverlayAnchor = "Left"
+                                s.shareTemplateEnabled = true
+                            } else {
+                                s.shareTemplateEnabled = !s.shareTemplateEnabled
+                            }
+                        },
                         onLight = { torchEnabled = !torchEnabled },
                         onExposure = { exposureOpen = !exposureOpen }
                     )
                     if (exposureOpen) StudioExposureControl(exposureIndex, capabilities) { exposureIndex = it }
                 } else if (showsPhotoBackdrop) {
-                    Text("PREVIEW  /  DRAG OR PINCH TO CROP", Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    // 1-tap Today (Auto) + Workout Split & Rest Day selector
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FlexQuickDayOptions.forEach { opt ->
+                            val selectedDay = activeQuickDay == opt.id
+                            val chipText = if (opt.id == "auto") "Today · ${todayAutoMatch.label}" else opt.label
+                            Box(
+                                Modifier
+                                    .heightIn(min = 28.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selectedDay) studioAccentFill.copy(alpha = 0.22f) else Color(0xFF17181E))
+                                    .border(0.75.dp, if (selectedDay) studioAccentInk else Color.White.copy(alpha = 0.12f), CircleShape)
+                                    .clickable { s.applyFlexQuickDay(opt) }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    chipText,
+                                    fontFamily = LocalTamoType.current.mono,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = if (selectedDay) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selectedDay) studioAccentInk else Color.White.copy(alpha = 0.78f),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val poseLabel = when (s.shareOverlayAnchor) {
+                            "Right" -> "Pose: Right"
+                            "Bottom" -> "Pose: Bottom"
+                            "Off" -> "Clean Shot"
+                            else -> "Pose: Left"
+                        }
+                        Box(
+                            Modifier
+                                .heightIn(min = 32.dp)
+                                .clip(CircleShape)
+                                .background(studioAccentFill.copy(alpha = 0.22f))
+                                .border(1.dp, studioAccentInk, CircleShape)
+                                .clickable {
+                                    s.shareOverlayAnchor = when (s.shareOverlayAnchor) {
+                                        "Left" -> "Right"
+                                        "Right" -> "Bottom"
+                                        "Bottom" -> "Off"
+                                        else -> "Left"
+                                    }
+                                    s.shareTemplateEnabled = s.shareOverlayAnchor != "Off"
+                                }
+                                .padding(horizontal = 11.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(poseLabel, fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                        }
+                        Box(
+                            Modifier
+                                .heightIn(min = 32.dp)
+                                .clip(CircleShape)
+                                .background(if (s.sharePhotoFlipped) studioAccentFill.copy(alpha = 0.22f) else Color(0xFF1C1D24))
+                                .border(1.dp, if (s.sharePhotoFlipped) studioAccentInk else Color.White.copy(alpha = 0.16f), CircleShape)
+                                .clickable { s.sharePhotoFlipped = !s.sharePhotoFlipped }
+                                .padding(horizontal = 11.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Flip", fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                        }
+                        listOf(
+                            Triple("Presets", "Templates", sheetMode == "Presets"),
+                            Triple("Style", "Style", sheetMode == "Style"),
+                            Triple("Anatomy", "Muscles", sheetMode == "Anatomy"),
+                            Triple("Elements", "Edit", sheetMode == "Elements"),
+                            Triple("Source", "Source", sheetMode == "Source")
+                        ).forEach { (id, label, active) ->
+                            Box(
+                                Modifier
+                                    .heightIn(min = 32.dp)
+                                    .clip(CircleShape)
+                                    .background(if (active) studioAccentFill else Color(0xFF1C1D24))
+                                    .border(1.dp, if (active) studioAccentFill else Color.White.copy(alpha = 0.16f), CircleShape)
+                                    .clickable { sheetMode = if (sheetMode == id) "" else id }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(label, fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                            }
+                        }
+                    }
+                    Text("PREVIEW  /  DRAG OR PINCH TO CROP", Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         fontFamily = LocalTamoType.current.mono, fontSize = 10.sp, letterSpacing = 0.8.sp,
                         color = Color.White.copy(alpha = 0.65f))
                 }
@@ -805,7 +1074,190 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
                 .background(Color.Black)
                 .padding(top = 4.dp)
         ) {
-            // Center-Snapped Apple Yellow Mode Dial (safe initial sync + uniform 92dp items)
+            // Solid Dark Bottom Studio Quick-Customize Dock (transparent on preview above; Presets, Style, Elements, Source, Filter)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black)
+                    .padding(top = 4.dp)
+            ) {
+                if (activeSubTray == "Filter" && hasCameraOrPhoto) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF0E0F13))
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FlexFilters.forEach { filterName ->
+                            val active = s.shareFilter == filterName
+                            Column(
+                                Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { s.shareFilter = filterName }
+                                    .padding(2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(if (active) 2.dp else 0.75.dp, if (active) studioAccentInk else Color.White.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
+                                ) {
+                                    val previewImg = s.sharePhoto ?: remember { shareFilterSwatchBitmap() }
+                                    Image(previewImg, contentDescription = null, contentScale = ContentScale.Crop, colorFilter = shareColorFilter(filterName), modifier = Modifier.fillMaxSize())
+                                }
+                                Text(filterName, fontSize = 9.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) studioAccentInk else Color.White.copy(alpha = 0.75f))
+                            }
+                        }
+                    }
+                }
+
+                // 1-tap Today (Auto) + Workout Split & Rest Day selector
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FlexQuickDayOptions.forEach { opt ->
+                        val selectedDay = activeQuickDay == opt.id
+                        val chipText = if (opt.id == "auto") "Today · ${todayAutoMatch.label}" else opt.label
+                        Box(
+                            Modifier
+                                .heightIn(min = 28.dp)
+                                .clip(CircleShape)
+                                .background(if (selectedDay) studioAccentFill.copy(alpha = 0.22f) else Color(0xFF121318))
+                                .border(0.75.dp, if (selectedDay) studioAccentInk else Color.White.copy(alpha = 0.11f), CircleShape)
+                                .clickable {
+                                    activeSubTray = ""
+                                    s.applyFlexQuickDay(opt)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                chipText,
+                                fontFamily = LocalTamoType.current.mono,
+                                fontSize = 9.5.sp,
+                                fontWeight = if (selectedDay) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selectedDay) studioAccentInk else Color.White.copy(alpha = 0.78f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Always-discoverable 1-tap customization pill strip above the dial
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val quickSourceLabel = when {
+                        s.shareSource == "Outdoor activity" -> "Activity"
+                        s.shareSource == "Exercise PR" -> "PR"
+                        s.shareSource == "Rest Day" -> "Rest"
+                        s.shareSource.endsWith("recap") -> s.shareSource.substringBefore(" ")
+                        else -> s.shareSource
+                    }
+                    val quickLayoutLabel = when (s.shareLayout) {
+                        "Side" -> "Mirror"
+                        "Strava", "Sticker" -> "Strava"
+                        "Grid" -> "Grid"
+                        else -> "Editorial"
+                    }
+                    Box(
+                        Modifier
+                            .heightIn(min = 30.dp)
+                            .clip(CircleShape)
+                            .background(if (s.shareLayout == "Side" || s.shareLayout == "Strava") Color(0xFF262832) else Color(0xFF14151B))
+                            .border(0.75.dp, if (s.shareLayout == "Side" || s.shareLayout == "Strava") studioAccentInk else Color.White.copy(alpha = 0.14f), CircleShape)
+                            .clickable {
+                                activeSubTray = ""
+                                s.shareLayout = when (s.shareLayout) {
+                                    "Side" -> "Stacked"
+                                    "Stacked" -> "Grid"
+                                    "Grid" -> "Strava"
+                                    else -> "Side"
+                                }
+                            }
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            quickLayoutLabel,
+                            fontFamily = LocalTamoType.current.mono,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (s.shareLayout == "Side" || s.shareLayout == "Strava") studioAccentInk else Color.White.copy(alpha = 0.88f),
+                            maxLines = 1
+                        )
+                    }
+                    listOf(
+                        Triple("Presets", "Templates", sheetMode == "Presets"),
+                        Triple("Style", "Style", sheetMode == "Style"),
+                        Triple("Anatomy", "Muscles", sheetMode == "Anatomy"),
+                        Triple("Elements", "Edit", sheetMode == "Elements"),
+                        Triple("Source", quickSourceLabel, sheetMode == "Source")
+                    ).forEach { (id, label, active) ->
+                        Box(
+                            Modifier
+                                .heightIn(min = 30.dp)
+                                .clip(CircleShape)
+                                .background(if (active) studioAccentFill else Color(0xFF14151B))
+                                .border(0.75.dp, if (active) studioAccentFill else Color.White.copy(alpha = 0.14f), CircleShape)
+                                .clickable {
+                                    activeSubTray = ""
+                                    sheetMode = if (sheetMode == id) "" else id
+                                }
+                                .padding(horizontal = 11.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                label,
+                                fontFamily = LocalTamoType.current.mono,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) studioPalette.onFillDark else Color.White.copy(alpha = 0.88f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    if (hasCameraOrPhoto) {
+                        val filterActive = activeSubTray == "Filter" || s.shareFilter != "Original"
+                        Box(
+                            Modifier
+                                .heightIn(min = 30.dp)
+                                .clip(CircleShape)
+                                .background(if (filterActive) Color(0xFF262832) else Color(0xFF14151B))
+                                .border(0.75.dp, if (filterActive) studioAccentInk else Color.White.copy(alpha = 0.14f), CircleShape)
+                                .clickable { activeSubTray = if (activeSubTray == "Filter") "" else "Filter" }
+                                .padding(horizontal = 11.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                if (s.shareFilter == "Original") "Filter" else s.shareFilter,
+                                fontFamily = LocalTamoType.current.mono,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (filterActive) studioAccentInk else Color.White.copy(alpha = 0.88f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Center-Snapped Template Dial (safe initial sync + uniform 92dp items)
             val modeListState = rememberLazyListState()
             val snapFling = rememberSnapFlingBehavior(lazyListState = modeListState)
             val selectedIndex = FlexModes.indexOfFirst { it.first == s.shareTemplate }.coerceAtLeast(0)
@@ -889,18 +1341,26 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                label,
-                                fontSize = 12.sp,
-                                letterSpacing = 1.4.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                                color = when {
-                                    active -> FlexAccent
-                                    s.shareTemplateEnabled -> Color.White.copy(alpha = 0.65f)
-                                    else -> Color.White.copy(alpha = 0.30f)
-                                },
-                                maxLines = 1
-                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    label,
+                                    fontSize = 11.5.sp,
+                                    letterSpacing = 1.3.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = when {
+                                        active -> Color.White
+                                        s.shareTemplateEnabled -> Color.White.copy(alpha = 0.54f)
+                                        else -> Color.White.copy(alpha = 0.28f)
+                                    },
+                                    maxLines = 1
+                                )
+                                Box(
+                                    Modifier
+                                        .size(width = if (active) 14.dp else 4.dp, height = 2.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) studioAccentFill else Color.Transparent)
+                                )
+                            }
                         }
                     }
                 }
@@ -1030,7 +1490,7 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
                         contentAlignment = Alignment.Center
                     ) {
                         IosShareIcon(
-                            color = if (canExport) FlexAccent else Color.White.copy(alpha = 0.35f),
+                            color = if (canExport) studioAccentInk else Color.White.copy(alpha = 0.35f),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1040,7 +1500,7 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
         }
     }
 
-    // Solid Dark iOS Bottom Sheets for Source & More (zero viewfinder bleed-through, zero clunky bordered rows!)
+    // Solid Dark Studio Customization Sheets (Presets, Style/Look, Elements, Source)
     if (sheetMode.isNotBlank()) {
         ModalBottomSheet(
             onDismissRequest = { sheetMode = "" },
@@ -1057,281 +1517,25 @@ internal fun ShareEditor(s: PrototypeState, n: Navigator, preview: Boolean = fal
                 )
             }
         ) {
-            MaterialTheme(colorScheme = FlexTrayDarkColors) {
-                CompositionLocalProvider(LocalContentColor provides Color.White) {
-                    var sessionSearch by remember(sheetMode, s.shareSource) { mutableStateOf("") }
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .imePadding()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 18.dp)
-                            .padding(bottom = 22.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        // Clean Header Row
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    if (sheetMode == "Source") "CARD SOURCE" else "CUSTOMIZE OVERLAY",
-                                    fontFamily = LocalTamoType.current.mono,
-                                    fontSize = 10.5.sp,
-                                    letterSpacing = 1.4.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = FlexAccent
-                                )
-                                Text(
-                                    if (sheetMode == "Source") "Choose data & session" else "Layout, stats & visibility",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-                            Box(
-                                Modifier
-                                    .clip(CircleShape)
-                                    .background(FlexFillAccent)
-                                    .clickable { sheetMode = "" }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Text("Done", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            }
-                        }
-
-                        if (sheetMode == "Source") {
-                            FlexSheetLabel("DATA SOURCE")
-                            val baseSources = listOf(
-                                "Workout",
-                                "Exercise PR",
-                                "Outdoor activity",
-                                "Day recap",
-                                "Week recap",
-                                "Month recap",
-                                "Year recap",
-                                "Lifetime recap",
-                                "Character",
-                                "Bukang-Liwayway"
-                            )
-                            val gameFeats = com.example.tamo.game.GameAchievementCatalog
-                                .filter { it.id in s.folkloreMeta.unlockedGameAchievements }
-                                .map { it.title }
-                            val earnedBadges = (s.achievementSnapshots().filter { it.unlocked }.map { it.definition.title } +
-                                s.currentBadges().filter { it.progress >= 1f }.map { it.name } +
-                                gameFeats).distinct()
-                            FlexHorizontalPills(baseSources, s.shareSource) { picked ->
-                                s.shareSource = picked
-                                s.shareSessionId = ""
-                                when (picked) {
-                                    "Outdoor activity" -> {
-                                        val latest = s.savedActivities.firstOrNull()
-                                        val realRoute = latest?.routePoints?.takeIf { pts -> pts.size >= 2 }?.let { pts -> ShareRoute(listOf(pts)) }
-                                        s.shareRoute = realRoute
-                                        s.shareRouteVisible = realRoute != null
-                                        if (realRoute != null) s.shareLayout = "Grid"
-                                        s.shareCharacter = false
-                                    }
-                                    "Character" -> {
-                                        s.shareRoute = null
-                                        s.shareRouteVisible = false
-                                        s.shareCharacter = true
-                                        s.shareTemplateEnabled = true
-                                        if (s.sharePhoto == null) s.shareTemplate = "Character"
-                                    }
-                                    "Bukang-Liwayway" -> {
-                                        s.shareRoute = null
-                                        s.shareRouteVisible = false
-                                        s.shareCharacter = true
-                                        s.shareTemplateEnabled = true
-                                        if (s.sharePhoto == null) s.shareTemplate = "Black + red"
-                                    }
-                                    else -> {
-                                        s.shareRoute = null
-                                        s.shareRouteVisible = false
-                                    }
-                                }
-                            }
-
-                            if (earnedBadges.isNotEmpty()) {
-                                FlexSheetLabel("UNLOCKED MILESTONES")
-                                FlexHorizontalPills(earnedBadges, s.shareSource) { badgeName ->
-                                    s.shareSource = badgeName
-                                    s.shareSessionId = ""
-                                    s.shareRoute = null
-                                    s.shareRouteVisible = false
-                                    s.shareTemplateEnabled = true
-                                }
-                            }
-
-                            if (s.shareSource == "Workout" || s.shareSource == "Outdoor activity" || s.shareSource == "Exercise PR") {
-                                val imperial = s.shareUnits == "Miles"
-                                val wUnit = normalizeWeightUnit(s.weightUnit)
-                                val choices = when (s.shareSource) {
-                                    "Outdoor activity" -> s.savedActivities.map { a ->
-                                        val distText = a.distanceKm()?.let { d ->
-                                            if (imperial) " · ${shareDistance(d / 1.609344)} mi" else " · ${shareDistance(d)} km"
-                                        }.orEmpty()
-                                        Triple(a.id, a.type, "${shareDuration(a.duration)}$distText")
-                                    }
-                                    "Exercise PR" -> s.exerciseRecords()
-                                        .sortedWith(
-                                            compareByDescending<ExerciseRecord> { it.bestLoad ?: -1.0 }
-                                                .thenByDescending { it.bestReps }
-                                                .thenByDescending { it.sessions }
-                                        )
-                                        .map { rec ->
-                                            val bestMeta = when {
-                                                rec.bestLoad != null && rec.bestLoad > 0 -> "${formatLoad(rec.bestLoad, wUnit)} $wUnit · ${rec.bestReps} reps"
-                                                rec.bestSeconds > 0 -> "${rec.bestSeconds}s hold"
-                                                else -> "${rec.bestReps} reps"
-                                            }
-                                            Triple(rec.name, rec.name, "$bestMeta · ${rec.sessions} sessions")
-                                        }
-                                    else -> s.savedWorkouts.map { w -> Triple(w.id, w.title, "${shareDuration(w.duration)} · ${w.sets.values.flatten().count { it.done }} sets") }
-                                }
-                                FlexSheetLabel("SAVED ${s.shareSource.uppercase()}")
-                                if (choices.size > 5) {
-                                    Field("Filter sessions", sessionSearch) { sessionSearch = it }
-                                }
-                                val filtered = choices.filter { sessionSearch.isBlank() || it.second.contains(sessionSearch, ignoreCase = true) || it.third.contains(sessionSearch, ignoreCase = true) }
-                                if (filtered.isEmpty()) {
-                                    FlexGroupedSurface {
-                                        Text(
-                                            if (choices.isEmpty()) "No saved ${s.shareSource.lowercase()} sessions yet." else "No sessions match \"$sessionSearch\".",
-                                            fontSize = 13.sp,
-                                            color = Color.White.copy(alpha = 0.68f),
-                                            modifier = Modifier.padding(14.dp)
-                                        )
-                                    }
-                                } else {
-                                    val activeId = s.shareSessionId.ifBlank { choices.first().first }
-                                    FlexGroupedSurface {
-                                        filtered.take(25).forEachIndexed { idx, (id, title, meta) ->
-                                            FlexSheetChoiceRow(
-                                                title = title,
-                                                subtitle = meta,
-                                                selected = id == activeId,
-                                                divider = idx < filtered.take(25).lastIndex
-                                            ) {
-                                                s.shareSessionId = id
-                                                if (s.shareSource == "Outdoor activity") {
-                                                    val pickedAct = s.savedActivities.firstOrNull { it.id == id }
-                                                    val realRoute = pickedAct?.routePoints?.takeIf { pts -> pts.size >= 2 }?.let { pts -> ShareRoute(listOf(pts)) }
-                                                    s.shareRoute = realRoute
-                                                    s.shareRouteVisible = realRoute != null
-                                                    if (realRoute != null) s.shareLayout = "Grid"
-                                                } else {
-                                                    s.shareRoute = null
-                                                    s.shareRouteVisible = false
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            if (hasCameraOrPhoto && s.shareTemplateEnabled) {
-                                FlexSheetLabel("POSITION")
-                                FlexGroupedSurface {
-                                    FlexPrecisionSlider(
-                                        label = "Stats vertical offset",
-                                        value = s.sharePosition,
-                                        range = 0f..1f
-                                    ) { s.sharePosition = it }
-                                }
-                            }
-
-                            FlexSheetLabel("LAYOUT STYLE")
-                            FlexSegmentedBar(listOf("Stacked", "Grid", "Strava"), s.shareLayout) { s.shareLayout = it }
-
-                            if (content.metrics.any { it.label == "Distance" }) {
-                                FlexSheetLabel("DISTANCE UNITS")
-                                FlexSegmentedBar(listOf("Kilometres", "Miles"), s.shareUnits) { s.shareUnits = it }
-                            }
-
-                            FlexSheetLabel("ELEMENTS & METRICS")
-                            FlexGroupedSurface {
-                                val switchItems = buildList {
-                                    add("Show companion" to s.shareCharacter)
-                                    add("Show TAMO branding" to s.shareBrand)
-                                    add("Show XP earned" to s.shareXp)
-                                    add("Show est. calories" to s.shareCalories)
-                                }
-                                switchItems.forEachIndexed { idx, (label, checked) ->
-                                    val showDivider = idx < switchItems.lastIndex || content.metrics.isNotEmpty()
-                                    FlexSheetSwitchRow(label, checked, divider = showDivider) { next ->
-                                        when (label) {
-                                            "Show companion" -> s.shareCharacter = next
-                                            "Show TAMO branding" -> s.shareBrand = next
-                                            "Show XP earned" -> s.shareXp = next
-                                            "Show est. calories" -> s.shareCalories = next
-                                        }
-                                    }
-                                }
-                                content.metrics.forEachIndexed { idx, metric ->
-                                    FlexSheetSwitchRow(
-                                        label = "Show ${metric.label.lowercase()}",
-                                        checked = metric.label !in s.shareHiddenMetrics,
-                                        divider = idx < content.metrics.lastIndex
-                                    ) { visible ->
-                                        if (visible) s.shareHiddenMetrics.remove(metric.label) else s.shareHiddenMetrics.add(metric.label)
-                                    }
-                                }
-                            }
-
-                            if (s.shareSource == "Outdoor activity") {
-                                FlexSheetLabel("GPS TRAIL OVERLAY")
-                                val activePreset = TrailPresets.entries.find { it.value == s.shareRoute }?.key
-                                    ?: if (s.shareRoute == null) "None" else "Custom GPX"
-                                FlexHorizontalPills(listOf("None") + TrailPresets.keys.toList(), activePreset) { picked ->
-                                    if (picked == "None") {
-                                        s.shareRoute = null
-                                        s.shareRouteVisible = false
-                                    } else {
-                                        s.shareRoute = TrailPresets[picked]
-                                        s.shareRouteVisible = true
-                                        s.shareLayout = "Grid"
-                                    }
-                                }
-                                FlexGroupedSurface {
-                                    FlexSheetChoiceRow(
-                                        title = if (s.shareRoute == null) "Import GPX route file" else "Replace GPX route file",
-                                        subtitle = if (media.supported) "Select a .gpx file from storage" else "Requires Android/iOS file picker",
-                                        selected = false,
-                                        divider = s.shareRoute != null
-                                    ) { media.chooseRoute() }
-                                    s.shareRoute?.let {
-                                        FlexSheetSwitchRow("Show route outline", s.shareRouteVisible, divider = true) { s.shareRouteVisible = it }
-                                        FlexSheetSwitchRow("Hide route start & end", s.hideRouteEnds, divider = false) { s.hideRouteEnds = it }
-                                    }
-                                }
-                            }
-
-                            if (s.sharePhoto != null) {
-                                FlexSheetLabel("PHOTO")
-                                FlexGroupedSurface {
-                                    FlexSheetChoiceRow("Reset zoom & crop", "Restore original framing", selected = false, divider = true) {
-                                        s.sharePhotoZoom = 1f; s.sharePhotoX = 0f; s.sharePhotoY = 0f
-                                    }
-                                    FlexSheetChoiceRow("Remove photo", "Switch back to camera / studio", selected = false, divider = false, destructive = true) {
-                                        s.sharePhoto = null; s.sharePhotoZoom = 1f; s.sharePhotoX = 0f; s.sharePhotoY = 0f; s.shareFilter = "Original"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            ShareStudioCustomizationSheet(
+                sheetMode = sheetMode,
+                s = s,
+                content = content,
+                accentFill = studioAccentFill,
+                accentInk = studioAccentInk,
+                hasCameraOrPhoto = hasCameraOrPhoto,
+                media = media,
+                onAppliedToApp = {
+                    result = "Applied ${studioPalette.label}, ${s.shareFont} & anatomy look to app"
+                },
+                onDismiss = { sheetMode = "" }
+            )
         }
     }
 }
 
 @Composable
-private fun IosTrayAction(
+internal fun IosTrayAction(
     label: String,
     active: Boolean,
     accent: Color = FlexFillAccent,
@@ -1367,7 +1571,7 @@ private fun IosTrayAction(
 
 @Composable
 private fun TransparencyCheckerboard(light: Boolean, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
+    Canvas(modifier.clipToBounds()) {
         val cell = 14.dp.toPx()
         val cols = (size.width / cell).toInt() + 1
         val rows = (size.height / cell).toInt() + 1
@@ -1386,16 +1590,21 @@ private fun TransparencyCheckerboard(light: Boolean, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun TemplateOverlayIcon(active: Boolean, modifier: Modifier = Modifier) {
+private fun TemplateOverlayIcon(
+    active: Boolean,
+    accentFill: Color = FlexFillAccent,
+    accentInk: Color = FlexAccent,
+    modifier: Modifier = Modifier
+) {
     Canvas(modifier) {
         val u = size.minDimension / 24f
-        val tint = if (active) FlexAccent else Color.White.copy(alpha = 0.42f)
+        val tint = if (active) accentInk else Color.White.copy(alpha = 0.42f)
         val stroke = Stroke(1.75f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
         drawRoundRect(tint, Offset(4f * u, 3f * u), Size(16f * u, 18f * u), CornerRadius(3f * u), style = stroke)
         drawLine(tint, Offset(8f * u, 9f * u), Offset(16f * u, 9f * u), 1.6f * u, StrokeCap.Round)
         drawLine(tint, Offset(8f * u, 13.5f * u), Offset(13.5f * u, 13.5f * u), 1.6f * u, StrokeCap.Round)
         if (active) {
-            drawCircle(FlexFillAccent, 2f * u, Offset(18.5f * u, 4.5f * u))
+            drawCircle(accentFill, 2f * u, Offset(18.5f * u, 4.5f * u))
         } else {
             drawLine(Color.White.copy(alpha = 0.72f), Offset(4f * u, 20f * u), Offset(20f * u, 4f * u), 2f * u, StrokeCap.Round)
         }
@@ -1604,6 +1813,18 @@ internal fun ShareArtwork(
             val isHero = s.shareTemplate == "Character"
             val isClear = transparent
             val squareCard = s.shareRatio == "Square"
+            val workoutOverlayInfo = remember(s.shareSource, s.shareSessionId, s.savedWorkouts.size, s.weightUnit) {
+                if (s.shareSource in setOf("Workout", "Body Map")) {
+                    val w = if (s.shareSessionId.isBlank()) s.savedWorkouts.firstOrNull() else s.savedWorkouts.find { it.id == s.shareSessionId }
+                    w?.let { it to s.computeWorkoutJournalSummary(it) }
+                } else null
+            }
+            val rankOverlay = remember(s.shareSource, s.savedWorkouts.size, s.savedActivities.size, s.unlockedAchievements.size) {
+                if (s.shareSource == "Rank") s.computeTamoRank() else null
+            }
+            val femaleShare = remember(s.gender, s.exerciseAthlete) {
+                s.exerciseAthlete == ExerciseAthleteVariant.Female || s.gender.equals("Female", ignoreCase = true)
+            }
 
             val glassBg = if (s.shareWhite) Color(0xFF0B0C10).copy(alpha = (0.52f + s.shareScrim * 0.33f).coerceAtMost(0.82f))
             else Color.White.copy(alpha = 0.84f)
@@ -1634,7 +1855,7 @@ internal fun ShareArtwork(
                     if (isEditorial && !usesCameraBackdrop) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("TAMO / FLEX", fontFamily = LocalTamoType.current.mono, fontSize = (9.5f * scale).sp, letterSpacing = (1.4 * scale).sp, fontWeight = FontWeight.Bold, color = if (lightStudioCard) Color(0xFFA31016) else Color(0xFFFF6668))
-                            Text(content.title.uppercase(), fontFamily = LocalTamoType.current.mono, fontSize = (9.5f * scale).sp, letterSpacing = (1.1 * scale).sp, color = foreground.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text((workoutOverlayInfo?.second?.split?.badge ?: content.title).uppercase(), fontFamily = LocalTamoType.current.mono, fontSize = (9.5f * scale).sp, letterSpacing = (1.1 * scale).sp, color = foreground.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         HorizontalDivider(color = foreground.copy(alpha = 0.2f))
                     } else {
@@ -1658,6 +1879,55 @@ internal fun ShareArtwork(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+
+                    if (rankOverlay != null) {
+                        val rowHoriz: Arrangement.Horizontal = if (center) Arrangement.Center else Arrangement.Start
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = rowHoriz,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TamoRankEmblem(rankOverlay.tier, rankOverlay.division, size = (44 * scale * small).dp)
+                        }
+                    } else if (s.shareSource == "Body Map" || (workoutOverlayInfo != null && (isClear || (isEditorial && !squareCard)))) {
+                        val journal = workoutOverlayInfo?.second
+                        val primRegs = journal?.primaryRegions
+                            ?: s.computeMuscleHeatMap(FlexPeriodWindow.D30).filter { it.effectiveSets >= 2.0 }.map { it.region }.toSet()
+                        val secRegs = journal?.secondaryRegions ?: emptySet()
+                        val bodyRowHoriz: Arrangement.Horizontal = if (center) Arrangement.Center else Arrangement.Start
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = bodyRowHoriz,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AnatomicalStickerSilhouette(
+                                female = femaleShare,
+                                primaryRegions = primRegs,
+                                secondaryRegions = secRegs,
+                                preferBack = journal?.split in setOf(WorkoutSplitKind.PullDay, WorkoutSplitKind.LowerBody),
+                                darkSurface = s.shareWhite,
+                                modifier = Modifier.width((38 * scale * small).dp).height((78 * scale * small).dp)
+                            )
+                            if (s.shareSource == "Workout" && journal != null && journal.exerciseLines.isNotEmpty() && !usesCameraBackdrop) {
+                                Spacer(Modifier.width((10 * scale).dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((2.5f * scale).dp)) {
+                                    val wU = normalizeWeightUnit(s.weightUnit).uppercase()
+                                    journal.exerciseLines.take(3).forEach { line ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(line.name, fontSize = (9.5f * scale).sp, color = foreground.copy(alpha = 0.88f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                            Spacer(Modifier.width((4 * scale).dp))
+                                            Text(
+                                                if (line.volumeKg > 0.0) "${formatVolume(line.volumeKg, s.weightUnit)} $wU" else line.bestSetSummary,
+                                                fontFamily = LocalTamoType.current.mono,
+                                                fontSize = (9f * scale).sp,
+                                                color = foreground.copy(alpha = 0.68f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -1949,7 +2219,7 @@ internal fun ShareArtwork(
 }
 
 @Composable
-private fun ShareHeroMetricView(metric: ShareMetric, color: Color, fontSize: TextUnit, scale: Float, center: Boolean, shadow: Shadow = Shadow.None) {
+internal fun ShareHeroMetricView(metric: ShareMetric, color: Color, fontSize: TextUnit, scale: Float, center: Boolean, shadow: Shadow = Shadow.None) {
     Column(horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start, verticalArrangement = Arrangement.spacedBy((2 * scale).dp)) {
         Text(
             metric.label.uppercase(),
@@ -1996,7 +2266,7 @@ private fun ShareHeroMetricView(metric: ShareMetric, color: Color, fontSize: Tex
 }
 
 @Composable
-private fun ShareSecondaryMetricView(metric: ShareMetric, color: Color, fontSize: TextUnit, scale: Float, center: Boolean, shadow: Shadow = Shadow.None) {
+internal fun ShareSecondaryMetricView(metric: ShareMetric, color: Color, fontSize: TextUnit, scale: Float, center: Boolean, shadow: Shadow = Shadow.None) {
     Column(horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start, verticalArrangement = Arrangement.spacedBy((2 * scale).dp)) {
         Text(
             metric.label.uppercase(),

@@ -12,6 +12,8 @@ import sys
 import xml.etree.ElementTree as ET
 import zlib
 
+from hair_art import apply_improved_hairs
+
 ROOT=Path(__file__).resolve().parents[1]
 DEST=ROOT/'shared/src/commonMain/composeResources/drawable'
 WIDTH,HEIGHT=80,112
@@ -197,32 +199,14 @@ for sex in ('male','female'):
             pants=squeeze(pants)
         layers[f'character_bottom_{style}_{sex}']=pants
 
-edge='#383838'
-shade='#606060'
-mid='#888888'
-light='#A8A8A8'
-shine='#C0C0C0'
-
-def shapes(grid,*polys):
-    for color,points in polys:
-        polygon(grid,points,color)
-
 def custom_hair(name):
     return decode_layer('hair_'+name)
 
 layers['character_hair_crop']=custom_hair('crop')
 layers['character_hair_swept']=custom_hair('swept')
 front=custom_hair('female')
-for name in ('ponytail','bun','bob','long'):
+for name in ('ponytail','bob','long'):
     layer=[row.copy() for row in front]
-    if name=='bun':
-        layer=blank()
-        for y,row in enumerate(front):
-            for x,c in enumerate(row):
-                if c:
-                    # Lower the swept crown so the bun is visible above it.
-                    ny=9+round(y*.55) if y<20 else y
-                    layer[ny][x]=c
     if name in ('bob','long'):
         end=59 if name=='bob' else 69
         # Stepped, tapering locks, with broken light clusters instead of straight
@@ -248,11 +232,6 @@ for name in ('bob','long'):
     for x in (20,24,56,60):
         box(layer,x,42,2,end-46,'#A8A8A8')
     layers['character_hair_'+name+'_back']=layer
-bun=blank()
-polygon(bun,[(33,1),(46,1),(50,5),(50,11),(46,15),(34,15),(30,11),(30,5)],'#383838')
-polygon(bun,[(35,3),(44,3),(48,6),(48,10),(44,13),(35,13),(32,10),(32,6)],'#989898')
-box(bun,35,4,7,2,'#C8C8C8');box(bun,45,7,2,4,'#686868');box(bun,35,11,9,2,'#686868')
-layers['character_hair_bun_back']=bun
 # Comma hair: a soft, shaded crown with a six-four part and an
 # inward-curving front lock. The fringe stays above the eyes and accessories.
 comma=custom_hair('swept')
@@ -274,221 +253,7 @@ polygon(comma,[(49,19),(52,19),(54,22),(56,25),(56,28),(54,26),
 polygon(comma,[(50,19),(52,20),(54,23),(54,25),(52,23)],'#B8B8B8')
 layers['character_hair_comma']=comma
 
-buzz=blank()
-shapes(buzz,
-    (edge,[(13,28),(14,18),(19,10),(27,6),(38,4),(50,6),(60,11),(66,19),(67,30),(63,36),(59,35),(57,27),(51,25),(28,25),(22,28),(20,36),(16,35)]),
-    (mid,[(16,25),(18,18),(23,12),(30,9),(39,7),(49,9),(58,13),(63,20),(64,28),(62,32),(60,30),(59,25),(52,22),(28,22),(21,25),(18,32)]),
-    (light,[(20,18),(24,13),(31,10),(40,9),(50,11),(56,14),(49,13),(41,12),(32,13),(25,16)]))
-for x,y in [(24,18),(29,16),(35,15),(41,15),(47,16),(53,18),(20,23),(58,23)]:
-    box(buzz,x,y,3,1,shade)
-    box(buzz,x+1,y-2,2,1,light)
-layers['character_hair_buzz']=buzz
-
-quiff=blank()
-shapes(quiff,
-    (edge,[(12,28),(14,17),(19,10),(26,7),(28,3),(37,1),(48,2),(58,7),(64,15),(68,25),(65,36),(61,38),(57,32),(55,24),(48,22),(40,22),(31,26),(24,28),(20,37),(15,36)]),
-    (shade,[(16,25),(18,17),(24,12),(29,10),(32,6),(40,4),(49,5),(57,9),(61,16),(64,24),(62,32),(59,29),(57,22),(47,19),(38,20),(28,24),(21,27),(18,32)]),
-    (mid,[(20,17),(26,12),(33,10),(36,6),(43,5),(51,7),(56,11),(57,16),(51,17),(43,17),(34,21),(25,24),(20,24)]),
-    (light,[(23,16),(29,12),(35,11),(39,7),(46,7),(52,9),(55,12),(49,11),(43,11),(38,15),(31,18),(25,20)]),
-    (shine,[(32,12),(38,9),(43,8),(49,9),(45,10),(40,11),(36,14)]),
-    (mid,[(57,16),(61,19),(63,25),(62,29),(60,25),(59,21)]),
-    (edge,[(23,25),(30,23),(37,20),(45,18),(51,19),(44,20),(38,22),(29,26)]))
-layers['character_hair_quiff']=quiff
-
-mohawk=blank()
-# The shaved scalp is tinted with the selected skin tone.
-scalp=blank()
-shapes(mohawk,
-    (edge,[(32,19),(28,16),(27,10),(33,5),(32,11),(40,1),(46,1),(41,10),(53,2),(51,11),(57,7),(54,16),(48,20),(44,23),(36,23)]),
-    (mid,[(33,17),(30,13),(30,10),(32,8),(32,14),(42,3),(44,2),(39,14),(51,5),(48,15),(54,10),(51,16),(45,20),(38,21)]),
-    (light,[(33,14),(40,5),(43,3),(39,11),(36,17)]),
-    (light,[(40,17),(49,8),(47,14),(44,18)]),
-    (shine,[(37,12),(41,6),(43,4),(40,9)]),
-    (shade,[(36,20),(41,15),(46,12),(42,19),(39,21)]),
-    (light,[(48,17),(53,12),(51,16),(47,19)]))
-layers['character_hair_mohawk']=mohawk
-shapes(scalp,
-    ('#E5E5E5',[(21,29),(20,24),(22,19),(27,15),(33,12),(40,10),(47,12),(54,15),(59,19),(61,24),(59,29),(56,30),(53,26),(27,26),(24,30),(22,30)]),
-    ('#F8F8F8',[(22,25),(23,20),(28,16),(34,13),(40,12),(47,14),(53,17),(57,20),(59,24),(58,27),(55,27),(52,23),(28,23),(25,27)]))
-scalp_shape=[row.copy() for row in scalp]
-# Keep the face's existing skin shading where the shaved scalp meets the forehead.
-for y,row in enumerate(scalp):
-    for x,c in enumerate(row):
-        face=layers['character_body_male'][y][x]
-        if c and face:
-            scalp[y][x]='#FFFFFF' if max(int(face[i:i+2],16) for i in (1,3,5))<100 else None
-# A little close-cut texture at the temples follows the curve of the scalp.
-for x,y in [(24,22),(26,19),(29,17),(26,24),(29,21),(32,19),
-            (54,18),(57,21),(55,24),(51,20),(58,24)]:
-    for xx in range(x,x+2):
-        if scalp[y][xx] and layers['character_body_male'][y][xx] is None:
-            scalp[y][xx]='#E5E5E5'
-# Match the face's dark pixel outline along the outside of the shaved scalp.
-# The combined silhouette keeps the outline off the forehead and joins it to the temples.
-body=layers['character_body_male']
-def head_pixel(x,y):
-    return 0<=x<WIDTH and 0<=y<HEIGHT and (scalp_shape[y][x] is not None or body[y][x] is not None)
-for y in range(8,31):
-    for x in range(18,64):
-        if scalp_shape[y][x] and any(not head_pixel(x+dx,y+dy)
-                for dy in range(-2,3) for dx in range(-2,3)):
-            scalp[y][x]='#1E171A'
-layers['character_hair_mohawk_scalp']=scalp
-
-def parted_crown():
-    grid=blank()
-    shapes(grid,
-        (edge,[(11,29),(13,19),(18,11),(27,5),(36,2),(43,2),(53,5),(62,11),(67,20),(69,30),(65,38),(60,38),(57,30),(51,25),(45,21),(40,17),(35,21),(28,25),(22,31),(20,38),(15,37)]),
-        (mid,[(15,27),(17,19),(22,12),(30,7),(37,5),(40,7),(38,14),(33,19),(27,23),(20,29),(18,34)]),
-        (mid,[(42,6),(49,6),(58,11),(64,19),(66,27),(63,34),(60,28),(53,23),(47,19),(42,14)]),
-        (light,[(18,20),(22,13),(29,9),(36,6),(38,7),(34,11),(28,14),(22,19),(18,24)]),
-        (light,[(43,7),(49,8),(56,12),(61,18),(62,22),(58,19),(52,15),(46,12)]),
-        (shine,[(23,14),(29,10),(35,8),(32,11),(26,14)]),
-        (shade,[(39,5),(42,6),(41,13),(44,18),(41,17),(39,14)]))
-    return grid
-
-part_mask=blank()
-polygon(part_mask,[(19,28),(24,21),(34,15),(40,12),(46,15),(56,21),(61,28),(57,34),(23,34)],'#FFFFFF')
-polygon(part_mask,[(20,28),(26,28),(27,35),(24,38),(21,36)],'#FFFFFF')
-polygon(part_mask,[(54,28),(60,28),(59,36),(56,38),(53,35)],'#FFFFFF')
-part_scalp=blank()
-# The reference face has a dark outline from its original swept fringe.
-# Replace only that outline and the tiny temple gaps beneath the new part.
-for y,row in enumerate(part_mask):
-    for x,c in enumerate(row):
-        if c:
-            face=layers['character_body_female'][y][x]
-            if face is None or max(int(face[i:i+2],16) for i in (1,3,5))<100:
-                part_scalp[y][x]='#FFFFFF'
-layers['character_hair_part_scalp']=part_scalp
-
-# The curtains expose a narrow V at the part. Cover the reference's old
-# fringe with skin only inside that opening, keeping the outer hair edge intact.
-curtain_scalp=blank()
-for y,row in enumerate(part_mask):
-    for x,c in enumerate(row):
-        face=layers['character_body_male'][y][x]
-        if c and (face is None or max(int(face[i:i+2],16) for i in (1,3,5))<100):
-            curtain_scalp[y][x]='#FFFFFF'
-layers['character_hair_curtains_scalp']=curtain_scalp
-
-curtains=blank()
-shapes(curtains,
-    (edge,[(12,29),(13,20),(17,12),(24,6),(32,3),(37,3),(40,6),(43,3),(50,3),(57,6),(64,12),(68,21),(68,30),(65,37),(62,39),(59,35),(57,29),(54,25),(50,22),(45,19),(42,17),(40,14),(37,17),(34,19),(29,22),(25,26),(23,32),(20,38),(17,38),(14,34)]),
-    (shade,[(15,28),(16,20),(20,13),(26,8),(33,5),(37,5),(39,8),(40,12),(37,15),(32,18),(27,21),(23,26),(20,33),(18,35),(16,32)]),
-    (shade,[(41,8),(44,5),(49,5),(56,8),(62,13),(65,21),(65,29),(63,35),(61,33),(59,27),(55,22),(50,19),(45,16),(41,12)]),
-    (mid,[(17,25),(19,18),(23,12),(29,8),(35,6),(38,8),(38,11),(34,14),(29,17),(24,21),(20,27),(18,32)]),
-    (mid,[(43,8),(47,6),(52,8),(58,12),(62,18),(64,25),(63,30),(60,25),(56,21),(51,17),(46,14),(42,11)]),
-    (light,[(20,19),(24,13),(30,9),(35,8),(37,9),(33,11),(28,14),(24,18),(20,23)]),
-    (light,[(44,9),(48,8),(53,10),(58,14),(61,19),(57,16),(52,13),(47,11)]),
-    (shine,[(25,13),(30,10),(34,9),(32,11),(28,13)]),
-    (mid,[(19,29),(22,23),(27,19),(32,16),(29,19),(24,24),(21,31),(19,34)]),
-    (light,[(59,22),(62,26),(63,31),(62,33),(61,29)]),
-    (edge,[(38,5),(41,6),(42,10),(41,13),(39,15),(40,11)]))
-layers['character_hair_curtains']=curtains
-
-space=parted_crown()
-layers['character_hair_space_buns']=space
-buns=blank()
-for cx in (19,61):
-    shapes(buns,
-        (edge,[(cx-9,17),(cx-10,10),(cx-7,5),(cx-3,2),(cx+3,2),(cx+8,5),(cx+10,10),(cx+9,16),(cx+5,20),(cx-4,20)]),
-        (mid,[(cx-7,15),(cx-8,10),(cx-5,6),(cx-1,4),(cx+4,5),(cx+7,8),(cx+8,12),(cx+5,16),(cx,18),(cx-4,17)]),
-        (light,[(cx-6,10),(cx-3,6),(cx+2,5),(cx+5,7),(cx+1,7),(cx-3,10),(cx-5,13)]),
-        (shade,[(cx-3,15),(cx+2,14),(cx+5,11),(cx+6,8),(cx+7,12),(cx+4,16),(cx,17)]))
-layers['character_hair_space_buns_back']=buns
-
-braids=parted_crown()
-for cx,flip in ((19,False),(61,True)):
-    # Alternating diagonal sections make the plait readable at preview size.
-    shapes(braids,(edge,[(cx-4,27),(cx+4,27),(cx+5,34),(cx+3,40),(cx+5,45),(cx+3,50),(cx+4,55),(cx+2,61),(cx+3,65),(cx,70),(cx-3,65),(cx-2,61),(cx-5,55),(cx-3,50),(cx-5,45),(cx-3,40),(cx-5,35)]))
-    for k,y in enumerate(range(32,60,5)):
-        direction=(-1 if (k+int(flip))%2 else 1)
-        shapes(braids,
-            (mid,[(cx-3,y),(cx+2,y-2),(cx+4,y+1),(cx+1,y+4),(cx-3,y+5),(cx-4,y+3)]),
-            (light,[(cx-2,y+1),(cx+direction*2,y-1),(cx+2,y+1),(cx-1,y+3)]))
-    box(braids,cx-3,60,6,2,shade)
-    shapes(braids,(mid,[(cx-2,62),(cx+2,62),(cx+2,65),(cx,68),(cx-2,65)]))
-layers['character_hair_twin_braids']=braids
-
-lob=parted_crown()
-shapes(lob,
-    (edge,[(18,22),(25,22),(34,17),(40,15),(44,18),(50,21),(57,24),(60,28),(57,29),(51,26),(45,24),(40,20),(35,24),(29,28),(22,30)]),
-    (mid,[(20,23),(26,23),(34,19),(39,17),(38,20),(33,23),(27,27),(22,28)]),
-    (light,[(23,23),(29,22),(35,19),(37,19),(32,23),(26,25)]),
-    (mid,[(41,18),(45,20),(51,22),(56,25),(58,27),(52,25),(46,23),(42,21)]))
-layers['character_hair_wavy_lob']=lob
-lob_back=blank()
-shapes(lob_back,
-    (edge,[(21,26),(58,26),(64,33),(66,40),(64,46),(68,51),(66,58),(62,61),(55,60),(49,57),(31,57),(24,61),(17,60),(13,56),(15,50),(12,44),(15,36)]),
-    (mid,[(20,30),(58,30),(62,36),(63,41),(60,47),(65,52),(63,57),(58,58),(51,54),(29,54),(22,58),(17,56),(18,51),(15,44),(18,37)]))
-for cx in (20,59):
-    shapes(lob,
-        (edge,[(cx-4,28),(cx+4,29),(cx+4,35),(cx+2,40),(cx+4,45),(cx+3,50),(cx+1,55),(cx-4,59),(cx-6,57),(cx-3,52),(cx-5,48),(cx-4,44),(cx-6,39)]),
-        (mid,[(cx-2,30),(cx+2,31),(cx+2,36),(cx,40),(cx+2,45),(cx+1,50),(cx-1,54),(cx-4,56),(cx-1,51),(cx-3,47),(cx-2,43),(cx-4,39)]),
-        (light,[(cx-2,32),(cx,33),(cx,37),(cx-2,40),(cx-1,43),(cx-3,41),(cx-4,37)]),
-        (light,[(cx,45),(cx+1,47),(cx-1,51),(cx-3,53),(cx-2,49)]))
-layers['character_hair_wavy_lob_back']=lob_back
-
-# Rounded coils use overlapping highlight clusters inside a continuous silhouette.
-curly=blank()
-shapes(curly,
-    (edge,[(13,28),(13,22),(15,18),(14,15),(17,10),(21,9),(23,5),(29,5),(32,2),(38,3),(42,1),(48,3),(52,3),(56,6),(61,7),(64,12),(67,15),(66,20),(68,24),(66,31),(62,35),(59,34),(57,28),(53,26),(49,25),(44,26),(39,24),(34,26),(28,25),(23,28),(20,35),(16,35)]),
-    (shade,[(16,25),(17,19),(18,14),(22,12),(25,8),(30,8),(34,5),(39,6),(43,4),(48,6),(53,6),(57,9),(61,10),(64,15),(64,20),(65,24),(63,30),(61,32),(59,26),(54,23),(49,22),(44,23),(39,21),(34,23),(28,22),(22,25),(19,31),(17,31)]),
-    (mid,[(19,21),(21,15),(26,11),(29,8),(34,8),(38,6),(43,7),(48,6),(52,9),(57,10),(61,15),(61,20),(57,23),(52,21),(48,20),(43,21),(38,19),(32,21),(26,20),(21,24)]))
-for x,y in [(23,15),(30,10),(38,8),(46,9),(54,13),(58,19),(48,17),(39,15),(30,17),(21,22)]:
-    shapes(curly,
-        (shade,[(x-3,y+2),(x-2,y-1),(x+1,y-2),(x+4,y),(x+4,y+3),(x+2,y+4),(x+2,y+2),(x+1,y),(x-1,y),(x-2,y+3)]),
-        (light,[(x-3,y),(x-1,y-2),(x+2,y-2),(x+3,y),(x+1,y-1),(x-1,y),(x-2,y+1)]))
-layers['character_hair_curly_top']=curly
-
-topknot=[row.copy() for row in buzz]
-shapes(topknot,
-    (edge,[(33,10),(33,6),(35,3),(39,1),(44,1),(48,3),(49,6),(49,9),(46,12),(43,13),(36,13)]),
-    (mid,[(35,9),(35,6),(38,4),(42,3),(46,4),(47,6),(47,9),(44,11),(38,11)]),
-    (light,[(36,7),(38,5),(41,4),(44,4),(41,6),(38,7),(36,9)]),
-    (shade,[(40,10),(44,8),(47,6),(46,9),(43,11),(40,11)]))
-box(topknot,36,12,9,2,'#484848');box(topknot,37,12,7,1,'#989898')
-layers['character_hair_top_knot']=topknot
-
-puff=blank()
-shapes(puff,
-    (edge,[(4,18),(3,14),(5,11),(5,8),(9,6),(10,3),(15,3),(18,0),(23,1),(27,0),(31,2),(35,2),(38,5),(42,6),(43,10),(46,13),(45,17),(46,20),(43,24),(39,27),(35,30),(25,32),(19,31),(15,32),(11,29),(7,28),(6,24),(3,21)]),
-    (shade,[(6,17),(6,12),(8,9),(12,8),(13,5),(17,5),(20,3),(24,4),(28,3),(32,5),(35,5),(38,8),(41,9),(42,13),(44,15),(43,20),(39,23),(35,27),(27,29),(20,28),(16,29),(12,26),(9,25),(9,21)]),
-    (mid,[(8,15),(9,11),(13,10),(15,6),(20,5),(23,4),(28,5),(32,6),(35,8),(38,9),(40,12),(40,16),(37,20),(32,23),(25,24),(19,23),(13,22),(10,19)]))
-for x,y in [(12,14),(19,9),(27,8),(34,11),(38,16),(30,17),(22,16),(15,20),(23,23)]:
-    shapes(puff,
-        (shade,[(x-3,y+2),(x-2,y-1),(x+1,y-2),(x+4,y),(x+3,y+3),(x+2,y+4),(x+2,y+1),(x,y),(x-2,y+3)]),
-        (light,[(x-3,y),(x-1,y-2),(x+2,y-2),(x+3,y),(x+1,y-1),(x-1,y),(x-2,y+1)]))
-# The larger, scalloped puff sits behind the swept hairline.
-layers['character_hair_high_puff_back']=puff
-puff_front=blank()
-# Keep a smooth, low hairline beneath the puff.
-shapes(puff_front,
-    (edge,[(12,27),(15,20),(21,16),(30,13),(38,12),(47,13),(57,16),(65,21),(68,28),(65,35),(60,36),(57,29),(51,25),(43,22),(38,21),(30,25),(23,29),(20,36),(16,35)]),
-    (mid,[(16,26),(18,21),(24,18),(31,16),(39,15),(47,16),(56,19),(62,23),(64,28),(62,32),(58,26),(51,23),(43,19),(39,18),(33,21),(26,24),(20,29),(18,32)]),
-    (light,[(20,21),(27,18),(34,16),(38,16),(33,18),(26,20),(21,24)]),
-    (shade,[(38,15),(41,15),(42,19),(46,22),(41,20),(38,18)]))
-layers['character_hair_high_puff']=puff_front
-
-side_braid=parted_crown()
-centres=[(60,31),(61,37),(60,43),(58,49),(56,55),(54,61),(53,66)]
-outline=[(x+max(2,5-i//2),y) for i,(x,y) in enumerate(centres)]
-outline += [(51,70),(49,67)]
-outline += [(x-max(2,5-i//2),y) for i,(x,y) in reversed(list(enumerate(centres)))]
-polygon(side_braid,outline,edge)
-for i,(x,y) in enumerate(centres[:-1]):
-    w=4 if i<3 else 3
-    # Two overlapping ribbons cross the centre of each plait section.
-    shapes(side_braid,
-        (shade,[(x-w,y),(x-1,y-1),(x+2,y+2),(x+1,y+4),(x-w,y+2)]),
-        (mid,[(x-w+1,y),(x-1,y),(x+2,y+3),(x,y+3),(x-w+1,y+1)]),
-        (light,[(x-w+1,y),(x-1,y),(x+1,y+2),(x-1,y+1),(x-w+1,y+1)]),
-        (shade,[(x+w,y+1),(x+1,y+2),(x-2,y+5),(x-1,y+6),(x+w,y+3)]),
-        (mid,[(x+w-1,y+1),(x+1,y+3),(x-1,y+5),(x+1,y+5),(x+w-1,y+3)]))
-box(side_braid,51,64,5,2,shade)
-shapes(side_braid,(mid,[(51,66),(55,66),(54,68),(51,70),(50,68)]))
-layers['character_hair_side_braid']=side_braid
+apply_improved_hairs(layers,custom_hair)
 layers['character_shoes']=decode_layer('shoes')
 shoe_details=blank()
 box(shoe_details,24,109,14,1,'#AAA4AA');box(shoe_details,44,109,14,1,'#AAA4AA')

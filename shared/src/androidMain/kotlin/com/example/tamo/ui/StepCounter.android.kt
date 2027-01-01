@@ -13,10 +13,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
 internal actual fun rememberStepCounterController(dayKey: String, resetNonce: Int): StepCounterController {
     val context = LocalContext.current.applicationContext
+    val lifecycleOwner = LocalLifecycleOwner.current
     val sensorManager = remember(context) { context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager }
     val stepSensor = remember(sensorManager) {
         sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
@@ -24,21 +28,33 @@ internal actual fun rememberStepCounterController(dayKey: String, resetNonce: In
     }
     val prefs = remember(context) { context.getSharedPreferences("tamo_steps", Context.MODE_PRIVATE) }
 
-    var permissionGranted by remember {
-        mutableStateOf(
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
-        )
-    }
+    fun hasMotionPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+
+    var permissionGranted by remember { mutableStateOf(hasMotionPermission()) }
     var listening by remember { mutableStateOf(permissionGranted && stepSensor != null) }
     var stepsToday by remember(dayKey, resetNonce) { mutableIntStateOf(prefs.getInt("steps:$dayKey", 0)) }
+
+    DisposableEffect(lifecycleOwner, context, stepSensor) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowGranted = hasMotionPermission()
+                permissionGranted = nowGranted
+                if (nowGranted && stepSensor != null) listening = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permissionGranted = granted
         if (granted && stepSensor != null) listening = true
     }
 
-    DisposableEffect(listening, permissionGranted, stepSensor, dayKey) {
+    DisposableEffect(listening, permissionGranted, stepSensor, dayKey, resetNonce) {
+        stepsToday = prefs.getInt("steps:$dayKey", 0)
         if (!listening || !permissionGranted || stepSensor == null || sensorManager == null) {
             return@DisposableEffect onDispose {}
         }
@@ -63,7 +79,7 @@ internal actual fun rememberStepCounterController(dayKey: String, resetNonce: In
                     stepsToday = computed
                     prefs.edit().putInt("steps:$dayKey", computed).apply()
                 } else {
-                    val updated = stepsToday + 1
+                    val updated = prefs.getInt("steps:$dayKey", 0) + 1
                     stepsToday = updated
                     prefs.edit().putInt("steps:$dayKey", updated).apply()
                 }

@@ -54,6 +54,7 @@ internal fun FlexActivityRingsGauge(
     val track = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val flexAccent = LocalTamoFlexTheme.current.accentFill
     val secondaryAccent = ink.copy(alpha = 0.78f)
     val streakFrac = (streakDays.coerceIn(0, 7) / 7f)
 
@@ -92,9 +93,9 @@ internal fun FlexActivityRingsGauge(
                 }
             }
 
-            drawRing(outerStroke / 2f, outerStroke, workoutGoalFrac, Signal)
+            drawRing(outerStroke / 2f, outerStroke, workoutGoalFrac, flexAccent)
             drawRing(outerStroke + gap + midStroke / 2f, midStroke, moveDistFrac, secondaryAccent)
-            drawRing(outerStroke + midStroke + gap * 2f + innerStroke / 2f, innerStroke, streakFrac, Signal.copy(alpha = 0.55f))
+            drawRing(outerStroke + midStroke + gap * 2f + innerStroke / 2f, innerStroke, streakFrac, flexAccent.copy(alpha = 0.55f))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -153,6 +154,7 @@ internal fun FlexInteractiveBarChart(
     val barInactive = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val activeAccent = LocalTamoFlexTheme.current.accentFill
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Tooltip bar for selected date bucket
@@ -253,7 +255,7 @@ internal fun FlexInteractiveBarChart(
 
                 if (isSelected) {
                     drawLine(
-                        color = Signal.copy(alpha = 0.25f),
+                        color = activeAccent.copy(alpha = 0.25f),
                         start = Offset(left + barW / 2f, topPad),
                         end = Offset(left + barW / 2f, topPad + chartH),
                         strokeWidth = 1.dp.toPx()
@@ -263,7 +265,7 @@ internal fun FlexInteractiveBarChart(
                 val barColor = when {
                     v <= 0.0 && isSelected -> muted.copy(alpha = 0.45f)
                     v <= 0.0 -> gridColor.copy(alpha = 0.45f)
-                    isSelected -> Signal
+                    isSelected -> activeAccent
                     else -> barInactive
                 }
                 drawRoundRect(
@@ -302,7 +304,7 @@ internal fun FlexInteractiveLineChart(
     values: List<Double>,
     labels: List<String>,
     unit: String,
-    accent: Color = Signal,
+    accent: Color = flexAccentFill(),
     heightDp: Int = 156,
     showEmptyNotice: String = "Log more records to build this trend line."
 ) {
@@ -822,7 +824,7 @@ internal fun FlexBeforeAfterPhotoSlider(
             if (afterBitmap != null) {
                 Image(afterBitmap, "After: $afterLabel", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else {
-                SamplePhoto(Modifier.fillMaxSize())
+                MissingProgressPhotoFrame("After photo unavailable", "Local file missing on this device.", Modifier.fillMaxSize())
             }
 
             // Clipped left layer: Before photo
@@ -838,7 +840,7 @@ internal fun FlexBeforeAfterPhotoSlider(
                 if (beforeBitmap != null) {
                     Image(beforeBitmap, "Before: $beforeLabel", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 } else {
-                    SamplePhoto(Modifier.fillMaxSize())
+                    MissingProgressPhotoFrame("Before photo unavailable", "Local file missing on this device.", Modifier.fillMaxSize())
                 }
             }
 

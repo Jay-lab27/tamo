@@ -12,6 +12,10 @@
     <string>Select existing progress photos to create custom TAMO share cards.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>Save your finished TAMO images to Photos.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Track outdoor routes, pace, distance, and elevation gain during walks, runs, rides, and hikes.</string>
+    <key>NSMotionUsageDescription</key>
+    <string>Count daily steps and track outdoor movement automatically.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 </dict>

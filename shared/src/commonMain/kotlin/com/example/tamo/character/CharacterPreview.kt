@@ -31,7 +31,7 @@ fun CharacterPreview(appearance: CharacterAppearance, modifier: Modifier = Modif
             "${look.topColor.label.lowercase()} ${look.top.labelFor(look.type).lowercase()}, ${look.bottomColor.label.lowercase()} ${look.bottom.labelFor(look.type).lowercase()}"
         contentDescription = "${look.type.label} character with ${look.skin.label.lowercase()} skin, " +
             "${look.hairColor.label.lowercase()} ${look.hair.label.lowercase()} hair, ${look.eyes.label.lowercase()} eyes, $clothing" +
-            (if(look.costume.isArmor())if(look.helmetVisible&&look.headwear==Headwear.None)", matching helmet shown" else ", face or custom headwear visible" else "") +
+            (if(look.costume.hasToggleableHeadgear())if(look.helmetVisible&&look.headwear==Headwear.None)", matching headgear shown" else ", face or custom headwear visible" else "") +
             (if(look.accessory==CharacterAccessory.None)"" else ", ${look.accessory.label.lowercase()}") +
             listOf(look.shopTop.name,look.shopBottom.name,look.shopShoes.name,look.headwear.name,look.faceWear.name,look.backWear.name,look.aura.name).filter{it!="None"}.joinToString(separator=", ",prefix=", "){readable(it)}
 

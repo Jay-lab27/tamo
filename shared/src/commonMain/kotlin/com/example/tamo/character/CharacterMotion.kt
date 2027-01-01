@@ -50,40 +50,78 @@ internal fun motionEntryRamp(eventAge: Float, duration: Float = 0.30f): Float {
  */
 internal class CharacterAnimator {
     private val angles = FloatArray(20)
-    private var lift=0f
-    fun sample(seconds:Float,delta:Float,motion:CharacterMotion,eventAge:Float,reduced:Boolean):FloatArray {
-        val target=FloatArray(20)
+    private var lift = 0f
+    private var smoothedLookX = 0f
+    private var smoothedLookY = 1f
+
+    fun sample(
+        seconds: Float,
+        delta: Float,
+        motion: CharacterMotion,
+        eventAge: Float,
+        reduced: Boolean,
+        lookX: Float = 0f,
+        lookY: Float = 1f,
+    ): FloatArray {
+        val target = FloatArray(20)
         val twoPi = 2f * PI.toFloat()
-        val breath=if(reduced)0f else sin(seconds*twoPi/3.8f)*.005f
-        var bodyLift=breath
-        if(!reduced) {
+        val breath = if (reduced) 0f else sin(seconds * twoPi / 3.8f) * .005f
+        var bodyLift = breath
+        val clampedLookX = if (reduced) 0f else lookX.coerceIn(-1f, 1f)
+        val clampedLookY = if (reduced) 1f else lookY.coerceIn(-1f, 1f)
+        val blend = if (reduced) 1f else 1f - exp(-delta.coerceIn(0f, .1f) / .085f)
+        val lookBlend = if (reduced) 1f else 1f - exp(-delta.coerceIn(0f, .1f) / .050f)
+        smoothedLookX += (clampedLookX - smoothedLookX) * lookBlend
+        smoothedLookY += (clampedLookY - smoothedLookY) * lookBlend
+        val side = abs(smoothedLookX).coerceIn(0f, 1f)
+        val dir = if (smoothedLookX < 0f) -1f else 1f
+        if (!reduced) {
             val ramp = motionEntryRamp(eventAge)
-            when(motion) {
+            when (motion) {
                 CharacterMotion.Idle -> {
-                    // Organic living idle: slow torso breathing sway, gentle head tilt & relaxed arm ease
+                    // Organic living idle: proud upright posture even when oriented 3/4 Left/Right.
                     val sway = sin(seconds * twoPi / 7.6f)
-                    target[0] = sin(seconds * twoPi / 3.8f) * .022f
-                    target[1] = sway * .04f
-                    target[1 * 2 + 1] = sway * .014f
-                    target[2 * 2 + 1] = -.045f - sway * .028f
-                    target[3 * 2 + 1] = .045f + sway * .028f
-                    target[6 * 2 + 1] = -.04f - abs(sway) * .03f
-                    target[7 * 2 + 1] = .04f + abs(sway) * .03f
+                    target[0] = sin(seconds * twoPi / 3.8f) * .014f
+                    target[0 * 2 + 1] = -sway * .010f
+                    target[1] = sway * .03f
+                    target[1 * 2 + 1] = sway * .012f
+                    target[2 * 2 + 1] = -.045f - sway * .028f - dir * side * .04f
+                    target[3 * 2 + 1] = .045f + sway * .028f - dir * side * .04f
+                    target[6 * 2 + 1] = -.04f - abs(sway) * .03f + dir * side * .08f
+                    target[7 * 2 + 1] = .04f + abs(sway) * .03f + dir * side * .08f
                 }
                 CharacterMotion.Walk, CharacterMotion.Run -> {
-                    val run=motion==CharacterMotion.Run
-                    val cadence=if(run)2.6f else 1.3f
-                    val gait=seconds*twoPi*cadence
-                    val amplitude=if(run).52f else .28f
-                    for(side in 0..1) {
-                        val swing=sin(gait+side*PI.toFloat())
-                        target[(4+side)*2]=swing*amplitude
-                        target[(8+side)*2]=-max(0f,-swing)*(if(run).85f else .42f)
-                        target[(2+side)*2]=-swing*amplitude*.8f
-                        target[(6+side)*2]=if(run)-.65f else -.12f
+                    val run = motion == CharacterMotion.Run
+                    val cadence = if (run) 2.85f else 1.55f
+                    val gait = seconds * twoPi * cadence
+                    val zAmp = if (run) .52f else .28f
+                    val sideAmp = if (run) .68f else .42f
+                    val frontWeight = 1f - side * 0.78f
+                    val torsoRoll = sin(gait) * (if (run) .025f else .012f) * side
+                    for (leg in 0..1) {
+                        val swing = sin(gait + leg * PI.toFloat())
+                        val legAz = swing * sideAmp * side + swing * 0.06f * frontWeight
+                        target[(4 + leg) * 2] = swing * zAmp * frontWeight
+                        target[(4 + leg) * 2 + 1] = legAz
+                        // Pronounced runner heel kick-back on trailing leg & crisp reach on lead leg
+                        val trailing = (legAz * dir) < 0f
+                        target[(8 + leg) * 2] = -max(0f, -swing) * (if (run) .85f else .42f) * frontWeight
+                        target[(8 + leg) * 2 + 1] = if (side > 0.15f) {
+                            if (trailing) -dir * side * (if (run) .46f else .24f) * abs(swing)
+                            else dir * side * (if (run) .14f else .06f) * abs(swing)
+                        } else 0f
+                        // Wide athletic bent-arm counter-pump across the body
+                        target[(2 + leg) * 2] = -swing * zAmp * .8f * frontWeight
+                        target[(2 + leg) * 2 + 1] = -swing * (sideAmp * 1.0f) * side + (-swing * 0.08f * frontWeight)
+                        target[(6 + leg) * 2] = (if (run) -.65f else -.12f) * frontWeight
+                        target[(6 + leg) * 2 + 1] = dir * side * (if (run) .46f else .22f) + (-swing * dir * side * (if (run) .14f else .07f))
                     }
-                    target[1] = sin(gait) * (if(run).022f else .012f)
-                    bodyLift=abs(cos(gait))*(if(run).035f else .012f)
+                    // Keep spine upright and stabilize head horizon-level (never bowed or hunched over!)
+                    target[0] = 0f
+                    target[0 * 2 + 1] = -torsoRoll
+                    target[1] = sin(gait) * (if (run) .018f else .010f)
+                    target[1 * 2 + 1] = torsoRoll
+                    bodyLift = abs(cos(gait)) * (if (run) .058f else .024f)
                 }
                 CharacterMotion.Wave -> {
                     // Warm head tilt, relaxed left arm, brisk right-side hello wave clear of head
@@ -164,7 +202,6 @@ internal class CharacterAnimator {
             target[1]+=acknowledge*.035f
             target[2*2+1]-=acknowledge*.08f;target[3*2+1]+=acknowledge*.08f
         }
-        val blend=if(reduced)1f else 1f-exp(-delta.coerceIn(0f,.1f)/.085f)
         for(i in angles.indices) angles[i]+=(target[i]-angles[i])*blend
         lift+=(bodyLift-lift)*blend
         val matrices = arrayOfNulls<FloatArray>(10)

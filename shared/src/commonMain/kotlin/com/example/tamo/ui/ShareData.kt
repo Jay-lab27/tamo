@@ -49,8 +49,109 @@ fun PrototypeState.shareContent():ShareContent {
     if(shareSource=="Outdoor activity"){
         val entry=if(shareSessionId.isBlank())savedActivities.firstOrNull() else savedActivities.find{it.id==shareSessionId}
         val base=entry?.shareContent(shareUnits=="Miles")?:return ShareContent("Your next move",emptyList(),hasData=false)
-        val kcal=entry.estimatedKcal(bodyWeightKg())
-        return if(shareCalories&&kcal>0)base.copy(metrics=base.metrics+ShareMetric("Est. kcal",kcal.toString(),"kcal")) else base
+        val hikeExtra = if (entry.type == "Hiking") {
+            val h = computeHikeAnalytics(entry)
+            buildList {
+                if (h.hasElevationData && h.elevationGainM >= 1.0) {
+                    add(ShareMetric("Elev Gain", "+${h.elevationGainM.roundToInt()}", "m"))
+                    h.maxAltitudeM?.let { add(ShareMetric("Peak Alt", "${it.roundToInt()}", "m")) }
+                }
+            }
+        } else emptyList()
+        val kcal=entry.estimatedKcal(bodyWeightKg(), activityHikeMeta[entry.id])
+        val extra = hikeExtra + (if(shareCalories&&kcal>0) listOf(ShareMetric("Est. kcal",kcal.toString(),"kcal")) else emptyList())
+        return if(extra.isNotEmpty()) base.copy(metrics=base.metrics+extra) else base
+    }
+    if(shareSource=="Rest Day") {
+        val weekW = periodWorkouts("Week")
+        val weekA = periodActivities("Week")
+        val weekTotal = weekW.size + weekA.size
+        val targetW = weeklyTargets.workouts.coerceAtLeast(1)
+        val weekVolKg = weekW.sumOf { it.volumeKg }
+        val wUnit = normalizeWeightUnit(weightUnit)
+        val overview = computeFlexOverview(FlexPeriodWindow.D7)
+        val metrics = mutableListOf(
+            ShareMetric("Week", "$weekTotal/$targetW", if (targetW == 1) "session" else "sessions"),
+            ShareMetric("Streak", "${overview.currentStreakDays}", "days")
+        )
+        if (weekVolKg > 0.0) {
+            metrics += ShareMetric("7d Volume", formatVolume(weekVolKg, wUnit), wUnit)
+        } else {
+            val activeSec = weekW.sumOf { it.duration } + weekA.sumOf { it.duration }
+            metrics += ShareMetric("7d Active", shareDuration(activeSec))
+        }
+        metrics += ShareMetric("Status", "Recovery")
+        return ShareContent("Rest Day", metrics, xp = 0, hasData = true)
+    }
+    if(shareSource=="Rank") {
+        val rank = computeTamoRank()
+        val verifiedCount = rank.qualifiedWorkouts + rank.qualifiedActivities
+        val metrics = mutableListOf(
+            ShareMetric("Rank Tier", rank.displayTitle),
+            ShareMetric("Score", "${rank.totalScore}", "/1000"),
+            ShareMetric("Level", level.toString()),
+            ShareMetric("Verified", "$verifiedCount", if (verifiedCount == 1) "session" else "sessions")
+        )
+        return ShareContent("TAMO Rank", metrics, xp = 0, hasData = true)
+    }
+    if(shareSource=="Body Map") {
+        val w = if(shareSessionId.isBlank()) savedWorkouts.firstOrNull() else savedWorkouts.find{ it.id == shareSessionId }
+        val customMode = shareAnatomyCustomMuscles || shareCustomHeadline.isNotBlank()
+        if (w != null && !customMode) {
+            val summary = computeWorkoutJournalSummary(w)
+            val metrics = listOf(
+                ShareMetric("Duration", shareDuration(w.duration)),
+                ShareMetric("Exercises", summary.exercisesCount.toString()),
+                ShareMetric("Sets", summary.workingSetsCount.toString()),
+                ShareMetric("Focus", summary.primaryRegions.joinToString(" · ") { it.title }.ifBlank { summary.split.badge })
+            )
+            return ShareContent("DAY ${savedWorkouts.size.coerceAtLeast(1)} · BODY MAP", metrics, xp = w.rewardXp, hasData = true)
+        }
+        val titleHint = shareCustomHeadline.trim()
+        if (workoutActive && !workoutSaved && workoutExercises.isNotEmpty() && (titleHint.isBlank() || titleHint.equals(workoutName, ignoreCase = true))) {
+            val (prim, _) = computeRoutineMuscleRegions(workoutExercises.toList())
+            val focusText = prim.take(2).joinToString(" · ") { it.title }.ifBlank { "Training" }
+            val liveMetrics = listOf(
+                ShareMetric("Focus", focusText),
+                ShareMetric("Time", shareDuration(sessionSeconds)),
+                ShareMetric("Sets Done", completedSets.toString()),
+                ShareMetric("Status", "In Progress")
+            )
+            return ShareContent(workoutName.ifBlank { "Active Session" }, liveMetrics, hasData = true)
+        }
+        if (customMode) {
+            val primList = shareCustomPrimaryMuscles.toList()
+            val secList = shareCustomSecondaryMuscles.filter { it !in primList }
+            val focusLabel = primList.take(2).joinToString(" · ") { it.title }
+                .ifBlank { secList.take(2).joinToString(" · ") { it.title } }
+                .ifBlank { "Full Body" }
+            val matchedRoutine = (routines + DemoRoutines).firstOrNull { r ->
+                titleHint.isNotBlank() && (r.name.equals(titleHint, ignoreCase = true) || r.name.contains(titleHint, ignoreCase = true))
+            }
+            val todayPlanMatches = titleHint.isNotBlank() && (
+                plans.any { it.day == localDay() && !it.skipped && it.title.equals(titleHint, ignoreCase = true) } ||
+                    setupWeekAssignments[weekday(localDay())]?.equals(titleHint, ignoreCase = true) == true
+                )
+            val statusVal = if (todayPlanMatches) "Today's Plan" else "Session Ready"
+            val metrics = buildList {
+                add(ShareMetric("Target", focusLabel))
+                if (matchedRoutine != null) {
+                    add(ShareMetric("Est. Time", "${matchedRoutine.minutes}m"))
+                    add(ShareMetric("Exercises", matchedRoutine.exercises.size.toString()))
+                } else {
+                    add(ShareMetric("Zones", "${(primList.size + secList.size).coerceAtLeast(1)} active"))
+                }
+                add(ShareMetric("Status", statusVal))
+            }
+            return ShareContent(titleHint.ifBlank { "Body Map" }, metrics, hasData = true)
+        }
+        val heat30 = computeMuscleHeatMap(FlexPeriodWindow.D30).filter { it.effectiveSets > 0.5 }
+        val topFocus = heat30.sortedByDescending { it.effectiveSets }.take(2).joinToString(" · ") { it.region.title }.ifBlank { "Ready to Train" }
+        return ShareContent("30D BODY MAP", listOf(
+            ShareMetric("Active Zones", "${heat30.size}/9"),
+            ShareMetric("Top Focus", topFocus),
+            ShareMetric("Workouts", savedWorkouts.size.toString())
+        ), hasData = true)
     }
     if(shareSource=="Character")return ShareContent("Growing with you",listOf(ShareMetric("Level",level.toString()),ShareMetric("Saved sessions",(savedWorkouts.size+savedActivities.size).toString())))
     if(shareSource=="Exercise PR") {
@@ -199,7 +300,7 @@ fun parseShareGpx(text:String):ShareRoute {
     require(text.length<=5_000_000){"Choose a GPX file under 5 MB."}
     require(Regex("""<(?:[\w-]+:)?gpx\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)){"This is not a GPX file."}
     require(!text.contains("<!DOCTYPE",true)){"GPX document types are not supported."}
-    val clean=text.replace(Regex("""<!--.*?-->""",RegexOption.DOT_MATCHES_ALL),"")
+    val clean=text.replace(Regex("""<!--[\s\S]*?-->"""),"")
     require(Regex("""</(?:[\w-]+:)?gpx\s*>""",RegexOption.IGNORE_CASE).containsMatchIn(clean)){"Incomplete GPX file."}
     val pieces=Regex("""</(?:[\w-]+:)?(?:trkseg|rte)\s*>""",RegexOption.IGNORE_CASE).split(clean)
     val ptRegex=Regex("""<(?:[\w-]+:)?(trkpt|rtept)\b([^>]*)>""",RegexOption.IGNORE_CASE)

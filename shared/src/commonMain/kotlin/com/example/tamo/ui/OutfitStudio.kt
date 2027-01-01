@@ -305,8 +305,17 @@ fun TamoOutfitStudio(
                                 onPlayClick()
                             }
                         }
-                        if (previewLook.costume.isArmor()) {
-                            StudioStagePill(if (state.appearance.helmetVisible) "HELM ON" else "HELM OFF", pal) {
+                        if (previewLook.costume.hasToggleableHeadgear()) {
+                            val isPlate = previewLook.costume.isArmor()
+                            StudioStagePill(
+                                when {
+                                    isPlate && state.appearance.helmetVisible -> "HELM ON"
+                                    isPlate -> "HELM OFF"
+                                    state.appearance.helmetVisible -> "CREST ON"
+                                    else -> "CREST OFF"
+                                },
+                                pal
+                            ) {
                                 state.appearance = state.appearance.copy(helmetVisible = !state.appearance.helmetVisible)
                                 onPlayClick()
                             }
@@ -637,7 +646,7 @@ private fun StudioWardrobeContent(
     if (ownedItems.isEmpty()) {
         StudioEmptyCard(
             title = "NO OWNED PIECES IN ${cat.uppercase()}",
-            detail = "Browse the Shop to try on and unlock Darkforge armor, cloaks, headwear & costumes with earned coins.",
+            detail = "Browse the Shop to try on and unlock Maharlika regalia, Darkforge armor, headwear & costumes with earned coins.",
             actionLabel = "BROWSE SHOP",
             pal = pal,
             onAction = onOpenShop
@@ -671,7 +680,7 @@ private fun StudioWardrobeContent(
                                 .fillMaxWidth()
                                 .height(92.dp)
                                 .clip(StudioWellShape)
-                                .background(if (item.collection == "Darkforge" || item.category == "Auras") Color(0xFF0A0A0D) else pal.stageWell),
+                                .background(if (item.collection == "Darkforge" || item.collection == "Maharlika" || item.category == "Auras") Color(0xFF0A0A0D) else pal.stageWell),
                             contentAlignment = Alignment.Center
                         ) {
                             Avatar(item.look(state.appearance), 86.dp)
@@ -769,7 +778,7 @@ private fun StudioTryOnPurchaseCard(
     val lvlOk = state.level >= activeItem.minimumLevel
     val sessOk = count >= activeItem.requiredSessions
     val canBuy = !owned && lvlOk && sessOk && state.coins >= activeItem.price
-    val darkStage = activeItem.collection == "Darkforge" || activeItem.category == "Auras"
+    val darkStage = activeItem.collection == "Darkforge" || activeItem.collection == "Maharlika" || activeItem.category == "Auras"
 
     Column(
         Modifier
@@ -984,42 +993,74 @@ private fun StudioShopContent(
 
     when (shopView) {
         ShopBrowseView.Collections -> {
-            ShopCollections.forEach { col ->
+            val orderedCollections = remember {
+                listOf("Maharlika", "Darkforge") + ShopCollections.filter { it != "Maharlika" && it != "Darkforge" }
+            }
+            orderedCollections.forEach { col ->
                 val colItems = CosmeticCatalog.filter { it.collection == col }
                 val rep = colItems.firstOrNull { it.category == "Costumes" } ?: colItems.first()
                 val ownedInCol = colItems.count { it.id in state.owned }
-                val isDarkCol = col == "Darkforge" || col in listOf("Christmas", "Halloween")
+                val isFeaturedCol = col == "Maharlika" || col == "Darkforge"
+                val isDarkCol = isFeaturedCol || col in listOf("Christmas", "Halloween")
+                val duoLooks = remember(col) {
+                    when (col) {
+                        "Maharlika" -> findCosmetic("Tagalog Maginoo")?.let { m ->
+                            findCosmetic("Dreamweaver T'nalak")?.let { f -> m to f }
+                        }
+                        "Darkforge" -> findCosmetic("Ashen Warden")?.let { m ->
+                            findCosmetic("Cathedral Sentinel")?.let { f -> m to f }
+                        }
+                        else -> null
+                    }
+                }
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .clip(StudioCardShape)
                         .background(pal.card)
-                        .border(1.dp, if (col == "Darkforge") pal.accent.copy(alpha = 0.55f) else pal.border, StudioCardShape)
+                        .border(1.dp, if (isFeaturedCol) pal.accent.copy(alpha = 0.55f) else pal.border, StudioCardShape)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(
                             Modifier
-                                .size(width = 86.dp, height = 100.dp)
+                                .size(width = if (duoLooks != null) 114.dp else 86.dp, height = 100.dp)
                                 .clip(StudioWellShape)
-                                .background(if (col == "Darkforge") Color(0xFF0A0A0D) else pal.stageWell)
+                                .background(if (isFeaturedCol) Color(0xFF0A0A0D) else pal.stageWell)
                                 .border(1.dp, pal.border, StudioWellShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Avatar(rep.look(state.appearance), 94.dp)
+                            if (duoLooks != null) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                                    Avatar(duoLooks.first.look(CharacterAppearance.starter(CharacterType.Male)), 88.dp, modifier = Modifier.weight(1f))
+                                    Avatar(duoLooks.second.look(CharacterAppearance.starter(CharacterType.Female)), 88.dp, modifier = Modifier.weight(1f))
+                                }
+                            } else {
+                                Avatar(rep.look(state.appearance), 94.dp)
+                            }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (isDarkCol) Box(Modifier.size(5.dp).clip(CircleShape).background(pal.accent))
-                                Text(col.uppercase(), fontFamily = mono, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (isDarkCol) pal.accentInk else pal.ink)
+                                Text(
+                                    when (col) {
+                                        "Maharlika" -> "MAHARLIKA · WARRIORS"
+                                        "Darkforge" -> "DARKFORGE · IRONWORK"
+                                        else -> col.uppercase()
+                                    },
+                                    fontFamily = mono,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDarkCol) pal.accentInk else pal.ink
+                                )
                             }
                             Text("$ownedInCol / ${colItems.size} OWNED", fontFamily = mono, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = pal.ink)
                             Progress(ownedInCol.toFloat() / colItems.size.coerceAtLeast(1))
                             Text("From ${colItems.minOf { it.price }} coins", fontSize = 11.5.sp, color = pal.inkMuted)
                         }
                     }
-                    StudioActionPill("BROWSE ${col.uppercase()}", pal, filled = true, redAccent = col == "Darkforge", modifier = Modifier.fillMaxWidth()) {
+                    StudioActionPill("BROWSE ${col.uppercase()}", pal, filled = true, redAccent = isFeaturedCol, modifier = Modifier.fillMaxWidth()) {
                         collectionFilter = col
                         catFilter = "All"
                         onChangeShopView(ShopBrowseView.Catalog)
@@ -1103,37 +1144,58 @@ private fun StudioShopContent(
         }
     }
 
-    // Darkforge Spotlight Banner when unfiltered
+    // Maharlika & Darkforge Dual-Character Spotlight Banners when unfiltered
     if (catFilter == "All" && collectionFilter == "All" && query.isBlank()) {
-        findCosmetic("Ashen Warden")?.let { warden ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(StudioCardShape)
-                    .background(if (pal.isDark) pal.card else Color(0xFF101012))
-                    .border(1.dp, pal.accent.copy(alpha = 0.6f), StudioCardShape)
-                    .clickable {
-                        collectionFilter = "Darkforge"
-                        onPlayClick()
+        val spotlights = listOf(
+            listOf("Maharlika", "WARRIORS OF THE ISLANDS", "MAHARLIKA", "6 regional sets · woven weaves & regalia", "Tagalog Maginoo", "Dreamweaver T'nalak") to Color(0xFFE4B852),
+            listOf("Darkforge", "WEATHERED STEEL & CLOAKS", "DARKFORGE", "6 armor sets · iron plate & helms", "Ashen Warden", "Cathedral Sentinel") to Color(0xFFD71921)
+        )
+        spotlights.forEach { (meta, kickerCol) ->
+            val colKey = meta[0]
+            val kicker = meta[1]
+            val heading = meta[2]
+            val subtitle = meta[3]
+            val mLook = findCosmetic(meta[4])
+            val fLook = findCosmetic(meta[5])
+            if (mLook != null && fLook != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(StudioCardShape)
+                        .background(if (pal.isDark) pal.card else Color(0xFF101012))
+                        .border(1.dp, pal.accent.copy(alpha = 0.6f), StudioCardShape)
+                        .clickable {
+                            collectionFilter = colKey
+                            onPlayClick()
+                        }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Box(Modifier.size(5.dp).clip(CircleShape).background(kickerCol))
+                            Text(kicker, fontFamily = mono, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = kickerCol)
+                        }
+                        Text(heading, fontFamily = head, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(subtitle, fontSize = 11.5.sp, color = Color(0xFFA0A0A0))
+                        Box(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(pal.accent)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("EXPLORE ->", fontFamily = mono, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
                     }
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("DARKFORGE", fontFamily = head, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("6 armor sets · weathered steel & cloaks", fontSize = 11.5.sp, color = Color(0xFFA0A0A0))
-                    Box(
-                        Modifier
-                            .clip(CircleShape)
-                            .background(pal.accent)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text("EXPLORE ->", fontFamily = mono, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Row(Modifier.width(114.dp), horizontalArrangement = Arrangement.spacedBy((-8).dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            Avatar(mLook.look(CharacterAppearance.starter(CharacterType.Male)), 92.dp)
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            Avatar(fLook.look(CharacterAppearance.starter(CharacterType.Female)), 92.dp)
+                        }
                     }
-                }
-                Box(Modifier.width(74.dp), contentAlignment = Alignment.Center) {
-                    Avatar(warden.look(state.appearance), 96.dp)
                 }
             }
         }
@@ -1141,7 +1203,7 @@ private fun StudioShopContent(
 
     // Collection & Category Horizontal Pill Strips
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        (listOf("All", "Darkforge") + ShopCollections.filter { it != "Darkforge" }).forEach { col ->
+        (listOf("All", "Maharlika", "Darkforge") + ShopCollections.filter { it != "Maharlika" && it != "Darkforge" }).forEach { col ->
             StudioFilterChip(col.uppercase(), collectionFilter == col, pal, redWhenSelected = true) {
                 collectionFilter = col
                 onPlayClick()
@@ -1183,9 +1245,13 @@ private fun StudioShopContent(
             when (sortMode) {
                 "Featured" -> list.sortedWith(
                     compareBy<Cosmetic> {
-                        if (it.collection == "Darkforge" && it.category == "Costumes") 0
-                        else if (it.category == "Costumes") 1
-                        else 2
+                        when {
+                            it.collection == "Maharlika" && it.category == "Costumes" -> 0
+                            it.collection == "Darkforge" && it.category == "Costumes" -> 1
+                            it.collection == "Maharlika" -> 2
+                            it.category == "Costumes" -> 3
+                            else -> 4
+                        }
                     }.thenBy { it.minimumLevel }
                 )
                 "Price: high first" -> list.sortedByDescending { it.price }
@@ -1259,7 +1325,7 @@ private fun StudioShopItemGrid(
                 val owned = item.id in state.owned
                 val equipped = owned && item.equipped(state.appearance)
                 val tryOn = selectedPreviewId == item.id
-                val darkStage = item.collection == "Darkforge" || item.category == "Auras"
+                val darkStage = item.collection == "Darkforge" || item.collection == "Maharlika" || item.category == "Auras"
                 val readyToBuy = !owned && state.coins >= item.price && state.level >= item.minimumLevel && state.trainingSessionCount() >= item.requiredSessions
 
                 Column(

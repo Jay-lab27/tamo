@@ -375,15 +375,12 @@ fun PersonalPage(screen: Screen,s: PrototypeState,n: Navigator) {
 
             if (unlocked) {
                 Primary("Share achievement", signal = true) {
-                    s.shareSource = def.title
-                    s.shareRoute = null
-                    s.shareRouteVisible = false
-                    s.shareTemplateEnabled = true
+                    s.prepareFlexShare(def.title)
                     n.go(Route.Share)
                 }
             } else {
                 val (ctaLabel, ctaRoute) = when {
-                    def.id in setOf("exercise_first_move", "exercise_runner_start", "exercise_two_wheels", "exercise_going_places", "exercise_cardio_explorer") -> "Go to Move" to Route.Move
+                    def.id in setOf("exercise_first_move", "exercise_runner_start", "exercise_two_wheels", "exercise_going_places", "exercise_cardio_explorer", "hiking_first", "hiking_ele_100", "hiking_ele_500", "hiking_ele_1000", "hiking_5k", "hiking_10k", "hiking_mountain_explorer", "hiking_elevation_master") -> "Go to Move" to Route.Move
                     def.id in setOf("dev_first_custom", "dev_routine_creator") -> "Create custom routine" to Route.RoutineEdit
                     def.id in setOf("consistency_no_excuses", "dev_recovery_matters", "dev_goal_achiever") -> "Open Planner" to Route.Planner
                     def.id in setOf("dev_fresh_fit") -> "Visit The TAMO Edit" to Route.Shop
@@ -400,6 +397,8 @@ fun PersonalPage(screen: Screen,s: PrototypeState,n: Navigator) {
                 }
             }
         }
+        Route.Rank -> RankDashboardScreen(s, n)
+        Route.RankCalculator -> RankCalculatorScreen(s, n)
         Route.Level -> {
             Kicker("YOUR COMPANION'S JOURNEY",red=true);Heading("Growing with you.")
             Panel(dark = true) {
@@ -407,8 +406,8 @@ fun PersonalPage(screen: Screen,s: PrototypeState,n: Navigator) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         DotValue("LVL.${s.level.toString().padStart(2,'0')}", fontSize = 21.sp)
                         Text("${s.xp} / ${s.xpTarget} XP", fontFamily = LocalTamoType.current.mono, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Progress(s.xp/s.xpTarget.toFloat())
-                        Text("${s.xpTarget-s.xp} XP to next level", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Progress((s.xp / s.xpTarget.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f))
+                        Text("${(s.xpTarget - s.xp).coerceAtLeast(0)} XP to next level", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Box(Modifier.width(78.dp)) { Avatar(s.appearance, 100.dp, idle = !s.reducedMotion, interactive = !s.reducedMotion) }
                 }
@@ -506,6 +505,13 @@ fun PersonalPage(screen: Screen,s: PrototypeState,n: Navigator) {
 
 @Composable
 fun SharingPage(screen: Screen,s: PrototypeState,n: Navigator) {
+    LaunchedEffect(screen.route) {
+        if (screen.route == Route.Camera) {
+            s.shareTemplate = "Photo"
+            s.photoBackground = true
+            s.shareTemplateEnabled = true
+        }
+    }
     when(screen.route) {
         Route.Share, Route.SharePreview, Route.Camera, Route.Gallery -> ShareEditor(s,n)
         else->Unit

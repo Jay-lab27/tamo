@@ -25,8 +25,25 @@ class PrototypeStateTest {
     }
     @Test fun coinsAreOnlyGrantedWhenCrossingALevel() {
         val s=PrototypeState();s.earn(30)
-        assertEquals(8,s.level);assertEquals(410,s.xp);assertEquals(1250,s.coins)
-        s.earn(50);assertEquals(9,s.level);assertEquals(10,s.xp);assertEquals(1350,s.coins)
+        assertEquals(8,s.level);assertEquals(410,s.xp);assertEquals(1250,s.coins);assertEquals(6100,s.xpTarget)
+        s.earn(5700);assertEquals(9,s.level);assertEquals(10,s.xp);assertEquals(1350,s.coins)
+    }
+    @Test fun companionXpScalesProgressivelyFrom500And1000() {
+        assertEquals(500, PrototypeState.companionXpForLevel(1))
+        assertEquals(1000, PrototypeState.companionXpForLevel(2))
+        assertEquals(1600, PrototypeState.companionXpForLevel(3))
+        var prev = 0
+        var prevStep = 0
+        for (lvl in 1..30) {
+            val req = PrototypeState.companionXpForLevel(lvl)
+            assertTrue(req > prev, "Level $lvl requirement ($req) must exceed Level ${lvl - 1} ($prev)")
+            if (lvl >= 2) {
+                val step = req - prev
+                assertTrue(step > prevStep, "Level $lvl delta ($step) must strictly increase (prev=$prevStep)")
+                prevStep = step
+            }
+            prev = req
+        }
     }
     @Test fun customRoutineSetsCarryIntoTheWorkout() {
         val s=PrototypeState()
@@ -59,8 +76,10 @@ class PrototypeStateTest {
         assertEquals(0, s.unspentStatPoints)
         assertFalse(s.allocateStat(CompanionStat.Strength))
 
-        s.earn(100) // Level 1 -> Level 2 (+3 stat points)
+        s.earn(500) // Level 1 -> Level 2 (+3 stat points)
         assertEquals(2, s.level)
+        assertEquals(0, s.xp)
+        assertEquals(1000, s.xpTarget)
         assertEquals(3, s.unspentStatPoints)
         assertTrue(s.allocateStat(CompanionStat.Strength))
         assertTrue(s.allocateStat(CompanionStat.Speed))

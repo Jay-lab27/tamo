@@ -7,8 +7,9 @@ import kotlin.test.*
 class CosmeticShopTest {
     private fun qualified(id:String)=SavedWorkout("Training",600,"",mapOf("Barbell bench press" to List(3){SetRow("40","10",true)}),id,epochMillis(),1200.0,15)
     @Test fun catalogHasUniqueDistinctPiecesAndBothSeasonalCollections(){
-        assertEquals(91,CosmeticCatalog.size);assertEquals(91,CosmeticCatalog.map{it.id}.distinct().size)
+        assertEquals(106,CosmeticCatalog.size);assertEquals(106,CosmeticCatalog.map{it.id}.distinct().size)
         assertEquals(CostumeStyle.entries.size-1,CosmeticCatalog.count{it.category=="Costumes"})
+        assertEquals(15,CosmeticCatalog.count{it.collection=="Maharlika"})
         assertTrue(CosmeticCatalog.filter{it.collection=="Christmas"}.size>=8);assertTrue(CosmeticCatalog.filter{it.collection=="Halloween"}.size>=8)
         assertTrue(CosmeticCatalog.all{it.price>0&&it.minimumLevel>=1&&it.description.isNotBlank()})
         CharacterType.entries.forEach{type->CosmeticCatalog.forEach{item->val before=CharacterAppearance.starter(type).copy(skin=CharacterTone.Cocoa);val after=item.look(before)
@@ -65,7 +66,8 @@ class CosmeticShopTest {
         assertTrue(s.saveActivity("Walking",600,timestamp=noonTs,fromTimer=false,entryId="walk"));assertEquals(22,s.coins);assertEquals(35,s.xp)
         assertTrue(s.saveActivity("Yoga",600,timestamp=noonTs,fromTimer=false,entryId="yoga"));assertEquals(24,s.coins)
         assertFalse(s.saveActivity("Yoga",600,timestamp=noonTs,fromTimer=false,entryId="yoga"));assertEquals(24,s.coins)
-        assertTrue(s.saveActivity("Cycling",600,timestamp=noonTs,fromTimer=false,entryId="ride"));assertEquals(176,s.coins);assertEquals(2,s.coinBonuses.size)
+        assertTrue(s.saveActivity("Cycling",600,timestamp=noonTs,fromTimer=false,entryId="ride"));assertEquals(76,s.coins);assertEquals(1,s.level);assertEquals(2,s.coinBonuses.size)
+        s.earn(500 - s.xp);assertEquals(2,s.level);assertEquals(176,s.coins)
     }
     @Test fun individualPiecesCanBeRemovedWithoutLosingOtherSlotsOrOwnership(){
         val s=PrototypeState(false);s.coins=2000;s.level=8

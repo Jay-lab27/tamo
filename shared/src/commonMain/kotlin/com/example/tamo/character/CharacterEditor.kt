@@ -246,7 +246,7 @@ fun CharacterEditor(
                     }
                     else -> {
                         SectionLabel(if (completed) "Meet your companion." else "One last look.",
-                            if (completed) "Your character is saved for this preview session. Train. Grow. Repeat."
+                            if (completed) "Your character is saved on this device. Train. Grow. Repeat."
                             else "Review your character, then make it official.")
                         DetailRow("Character", "${appearance.type.label} / ${appearance.skin.label}")
                         DetailRow("Hair & eyes", "${appearance.hair.label} / ${appearance.hairColor.label} / ${appearance.eyes.label}")

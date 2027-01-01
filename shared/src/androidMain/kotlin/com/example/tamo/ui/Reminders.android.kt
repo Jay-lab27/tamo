@@ -123,8 +123,8 @@ internal object AndroidReminders {
         if (planId != null) launch.setAction(OPEN_WORKOUT_ACTION).setData(workoutUri(planId)).putExtra(PLAN_ID, planId)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val content=PendingIntent.getActivity(c,REQUEST,launch,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val smallIcon = c.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
-        return runCatching{manager(c).notify(tag,REQUEST,Notification.Builder(c,CHANNEL).setSmallIcon(smallIcon).setContentTitle(title).setContentText(body).setContentIntent(content).setAutoCancel(true).build());true}.getOrDefault(false)
+        val smallIcon = com.example.tamo.shared.R.drawable.ic_stat_tamo
+        return runCatching{manager(c).notify(tag,REQUEST,Notification.Builder(c,CHANNEL).setSmallIcon(smallIcon).setColor(0xFFD71921.toInt()).setCategory(Notification.CATEGORY_REMINDER).setContentTitle(title).setContentText(body).setContentIntent(content).setAutoCancel(true).build());true}.getOrDefault(false)
     }
 }
 
