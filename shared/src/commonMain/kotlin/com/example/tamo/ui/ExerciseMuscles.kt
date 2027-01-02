@@ -10,7 +10,7 @@ enum class Muscle(val label: String) {
     RotatorCuff("Shoulder external rotators"), Erectors("Spinal erectors"),
     Abs("Abdominals"), Obliques("Obliques"), Serratus("Serratus anterior"),
     Glutes("Gluteus maximus"), Quads("Quadriceps"), Hamstrings("Hamstrings"),
-    Adductors("Hip adductors"), Gastrocnemius("Gastrocnemius"), Soleus("Soleus"), HipFlexors("Hip flexors")
+    Adductors("Hip adductors"), Gastrocnemius("Gastrocnemius"), Soleus("Soleus"), HipFlexors("Hip flexors"), TibialisAnterior("Tibialis anterior")
 }
 enum class MuscleRole { Primary, Supporting }
 data class MuscleTargets(val primary: Set<Muscle>,val supporting: Set<Muscle> = emptySet(),val emphasis: String = "") {
@@ -85,5 +85,5 @@ private fun budgetMuscleTargetsFor(name:String):MuscleTargets? {
     }
 }
 
-private val authoredMuscleTargets by lazy { DemoExercises.mapNotNull{e->authoredMuscleTargetsFor(e.name)?.let{e.name to it}}.toMap() }
-fun muscleTargetsFor(name:String):MuscleTargets?=authoredMuscleTargets[name]
+private val authoredMuscleTargets by lazy { DemoExercises.filter { TrainingVariationCatalog.find(it.name) == null }.mapNotNull{e->authoredMuscleTargetsFor(e.name)?.let{e.name to it}}.toMap() }
+fun muscleTargetsFor(name:String):MuscleTargets?=authoredMuscleTargets[name] ?: expandedEntry(name)?.targets

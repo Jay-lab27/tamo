@@ -26,7 +26,7 @@ class CatalogExpansionAuditTest {
 
     @Test
     fun catalogExpansionPreservesIdsAndContainsAll16NewExercisesWithCompleteMetadata() {
-        assertEquals(156, DemoExercises.size)
+        assertEquals(156 + 26 + 21 + 250, DemoExercises.size)
         val names = DemoExercises.map { it.name }
         assertEquals(names.size, names.distinct().size)
 
@@ -62,12 +62,13 @@ class CatalogExpansionAuditTest {
         val conditioning = DemoExercises.filter { it.matchesCategory("Full Body / Conditioning") }
         val conditioningNames = conditioning.map { it.name }.toSet()
         assertEquals(
-            setOf("Kettlebell swing", "Jump rope", "High knees", "Burpee", "Dumbbell thruster"),
+            setOf("Kettlebell swing", "Jump rope", "High knees", "Burpee", "Dumbbell thruster", "Brisk walking", "Running", "Treadmill walking", "Stationary cycling", "Rowing machine", "Elliptical trainer", "Stair climber"),
             conditioningNames,
         )
         // Warm-up and cooldown roles remain distinct from main muscle/conditioning exercises
         conditioning.forEach { e ->
-            assertEquals(ExercisePurpose.Strength, e.purpose(), "${e.name} should stay Strength role")
+            val expected=if(e.name in setOf("Brisk walking","Running","Treadmill walking","Stationary cycling","Rowing machine","Elliptical trainer","Stair climber")) ExercisePurpose.Cardio else ExercisePurpose.Strength
+            assertEquals(expected, e.purpose(), "${e.name} has the correct training role")
         }
         assertTrue(DemoExercises.any { it.purpose() == ExercisePurpose.WarmUp })
         assertTrue(DemoExercises.any { it.purpose() == ExercisePurpose.Cooldown })
@@ -252,10 +253,14 @@ class CatalogExpansionAuditTest {
             assertEquals(expectedMove, prioritizedMoves.first().name, "Selected home gear $gear must appear first in Library")
 
             val isolatedMoves = filterExercises(DemoExercises, TrainingMode.Home, gear, AllGymEquipment, onlySelectedHomeGear = true)
-            assertEquals(listOf(expectedMove), isolatedMoves.map { it.name })
+            assertTrue(isolatedMoves.any { it.name == expectedMove })
+            assertTrue(isolatedMoves.all { it.equipment == gear })
+            assertEquals(DemoExercises.filter { it.matches(TrainingMode.Home, gear) && !it.matches(TrainingMode.Home, "No equipment") }.map { it.name }.toSet(),
+                isolatedMoves.map { it.name }.toSet())
 
             val equipFiltered = filterExercises(DemoExercises, TrainingMode.Home, gear, AllGymEquipment, equipment = gear)
-            assertEquals(listOf(expectedMove), equipFiltered.map { it.name })
+            assertTrue(equipFiltered.any { it.name == expectedMove })
+            assertTrue(equipFiltered.all { it.equipment == gear })
 
             val prioritizedWorkouts = filterRoutines(DemoRoutines, DemoExercises, TrainingMode.Home, gear, AllGymEquipment)
             assertEquals(expectedWorkout, prioritizedWorkouts.first().name, "Selected home gear $gear must prioritize matching workout")
@@ -280,7 +285,7 @@ class CatalogExpansionAuditTest {
 
     @Test
     fun templatesSpanFull1To180MinuteRangeAndFilterProperly() {
-        assertEquals(91, DemoRoutines.size)
+        assertEquals(95, DemoRoutines.size)
         assertTrue(DemoRoutines.any { it.minutes == 1 })
         assertTrue(DemoRoutines.any { it.minutes in 2..15 })
         assertTrue(DemoRoutines.any { it.minutes in 16..45 })

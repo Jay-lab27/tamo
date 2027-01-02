@@ -32,6 +32,7 @@ fun App(
     reminderPlanId: String? = null,
     onReminderOpened: () -> Unit = {},
 ) {
+    InitializeFormStorage()
     val initial=remember { previewRoute?.let { key -> Route.entries.find { it.name == key }?.let { Screen(it,if(it==Route.SessionEdit&&previewArg.isBlank())"sample-edit" else previewArg) } } }
     val storage=rememberTrainingStorage()
     val loadedState by produceState<PrototypeState?>(null,storage,initial) {

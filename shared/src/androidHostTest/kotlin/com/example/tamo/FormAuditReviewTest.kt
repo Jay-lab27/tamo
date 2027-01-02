@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 /**
  * Exhaustive frame-by-frame biomechanical, contact, clearance, and depth-tested visual audit
- * across all 156 exercises for both Female and Male athletes.
+ * across all 432 exercises for both Female and Male athletes.
  */
 class FormAuditReviewTest {
 
@@ -101,6 +101,10 @@ class FormAuditReviewTest {
                 val raw = poseFor(e, sample.position, sample.cyclePhase)
                 val pose = if (sample.mirrored) raw.reflected() else raw
                 val pts = pose.hands + pose.elbows + pose.knees + pose.feet + listOf(pose.hips, pose.shoulders)
+                if (e.name == "Wall tibialis raise") {
+                    // The toe moves around the ankle while the body stays supported.
+                    maxMotionDelta = max(maxMotionDelta, abs(pose.footPitch?.firstOrNull() ?: 0f) * .22f)
+                }
                 if (basePoints == null) basePoints = pts else {
                     for (pi in pts.indices) maxMotionDelta = max(maxMotionDelta, (pts[pi] - basePoints[pi]).length())
                 }
@@ -352,7 +356,7 @@ class FormAuditReviewTest {
             if (fAllMinY < -0.005f) issues += "Female equipment below floor minY=${"%.3f".format(fAllMinY)}"
             if (mAllMinY < -0.005f) issues += "Male equipment below floor minY=${"%.3f".format(mAllMinY)}"
             if (minElbow < 32f && spec.movement !in setOf(Movement.Squat, Movement.Hinge)) {
-                issues += "Pinched elbow min=${"%.1f".format(minElbow)}°"
+                issues += "Pinched elbow min=${"%.1f".format(minElbow)}Â°"
             }
             if (e.equipment == "Dumbbells" && e.name !in setOf("Goblet squat", "Dumbbell overhead triceps extension") && minHandDist < 0.34f) {
                 issues += "Close dumbbell hands minDist=${"%.3f".format(minHandDist)}m"
@@ -360,18 +364,18 @@ class FormAuditReviewTest {
             // Check pressing / row / pull exercises for minimum meaningful elbow ROM (>= 55 deg)
             if (spec.motion != ExerciseMotion.Hold && spec.movement in setOf(Movement.Bench, Movement.ShoulderPress, Movement.ArnoldPress, Movement.Thruster, Movement.ChestPress, Movement.FloorPress, Movement.PushUp, Movement.Pike, Movement.Dip, Movement.BenchDip, Movement.PullUp, Movement.Pulldown, Movement.Row, Movement.BentRow, Movement.SeatedMachineRow, Movement.OneArmRow, Movement.Curl, Movement.Pushdown, Movement.LyingExtension, Movement.OverheadExtension, Movement.Kickback)) {
                 if (maxElbow - minElbow < 50f && e.name !in setOf("Scapular push-up")) {
-                    warnings += "Shallow elbow ROM=${"%.1f".format(maxElbow - minElbow)}° ($minElbow..$maxElbow)"
+                    warnings += "Shallow elbow ROM=${"%.1f".format(maxElbow - minElbow)}Â° ($minElbow..$maxElbow)"
                 }
             }
             // Check knee hyperextension, elbow hyperextension, pinched joints, and lower-body ROM
-            if (maxKnee > 179.8f) issues += "Knee hyperextension maxKnee=${"%.1f".format(maxKnee)}°"
-            if (maxElbow > 179.8f) issues += "Elbow hyperextension maxElbow=${"%.1f".format(maxElbow)}°"
+            if (maxKnee > 179.8f) issues += "Knee hyperextension maxKnee=${"%.1f".format(maxKnee)}Â°"
+            if (maxElbow > 179.8f) issues += "Elbow hyperextension maxElbow=${"%.1f".format(maxElbow)}Â°"
             if (minElbow < 38f && spec.movement !in setOf(Movement.Squat, Movement.Hinge, Movement.Crunch, Movement.Curl)) {
-                issues += "Tight elbow minElbow=${"%.1f".format(minElbow)}°"
+                issues += "Tight elbow minElbow=${"%.1f".format(minElbow)}Â°"
             }
-            if (minKnee < 35f && spec.movement != Movement.QuadStretch) issues += "Pinched knee minKnee=${"%.1f".format(minKnee)}°"
+            if (minKnee < 35f && spec.movement != Movement.QuadStretch) issues += "Pinched knee minKnee=${"%.1f".format(minKnee)}Â°"
             if (spec.motion != ExerciseMotion.Hold && spec.movement in setOf(Movement.Squat, Movement.Lunge, Movement.SplitSquat, Movement.StepUp, Movement.LegPress, Movement.SledLegPress, Movement.HackSquat, Movement.LegExtension, Movement.LegCurl, Movement.LyingLegCurl, Movement.KneeHug, Movement.LateralLunge, Movement.Burpee, Movement.SlidingCurl)) {
-                if (maxKnee - minKnee < 25f) issues += "Shallow knee ROM=${"%.1f".format(maxKnee - minKnee)}°"
+                if (maxKnee - minKnee < 25f) issues += "Shallow knee ROM=${"%.1f".format(maxKnee - minKnee)}Â°"
             }
             if (spec.motion != ExerciseMotion.Hold && maxMotionDelta < 0.05f) {
                 issues += "Near-static non-Hold animation maxDelta=${"%.3f".format(maxMotionDelta)}m"
@@ -397,7 +401,7 @@ class FormAuditReviewTest {
         allIssues.forEach { println("  ISSUE: $it") }
         allWarnings.forEach { println("  WARN:  $it") }
 
-        // Render depth-tested multi-frame + multi-angle sheets covering ALL 156 exercises
+        // Render depth-tested multi-frame + multi-angle sheets covering ALL 432 exercises
         val cell = 220
         val cols = 6
         DemoExercises.chunked(8).forEachIndexed { page, chunk ->
@@ -419,7 +423,7 @@ class FormAuditReviewTest {
                 }
                 val y0 = row * (cell + 26)
                 g.color = Color.BLACK
-                g.drawString("${e.name} (${spec.movement}, ${spec.grip}, ${spec.cameraDegrees.toInt()}°)", 6, y0 + 15)
+                g.drawString("${e.name} (${spec.movement}, ${spec.grip}, ${spec.cameraDegrees.toInt()}Â°)", 6, y0 + 15)
                 ts.forEachIndexed { col, t ->
                     val s = exerciseSample(e, t)
                     g.drawImage(renderDepth(e, s, spec.cameraDegrees, ExerciseAthleteVariant.Female, cell), col * cell, y0 + 22, null)

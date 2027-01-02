@@ -67,7 +67,7 @@ Note: TAMO provides general fitness tracking and exercise guidance and is not a 
 ### Release Notes (`0.12.0` / `14`)
 ```text
 Initial Google Play release (v0.12.0):
-• 156 exercises with shaded 3D demonstrations and anatomical muscle highlights
+• 453 exercises with shaded 3D demonstrations and anatomical muscle highlights
 • Built-in offline Tamo AI coach (on-device Qwen2.5-0.5B runtime)
 • Live GPS activity tracking with cached offline maps and foreground service support
 • Persistent local storage for workouts, routines, step goals, preferences, and private progress photos

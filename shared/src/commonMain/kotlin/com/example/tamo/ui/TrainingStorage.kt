@@ -6,7 +6,7 @@ import com.example.tamo.character.CharacterAppearance
 internal interface TrainingStorage { fun read():String?;fun write(value:String) }
 @Composable internal expect fun rememberTrainingStorage():TrainingStorage
 internal expect fun trainingTimestamp():String
-data class SavedWorkout(val title:String,val duration:Int,val notes:String,val sets:Map<String,List<SetRow>>,val id:String=kotlin.random.Random.nextLong().toString(16),val timestamp:Long=0,val volumeKg:Double=0.0,val rewardXp:Int=0)
+data class SavedWorkout(val title:String,val duration:Int,val notes:String,val sets:Map<String,List<SetRow>>,val id:String=kotlin.random.Random.nextLong().toString(16),val timestamp:Long=0,val volumeKg:Double=0.0,val rewardXp:Int=0,val formReports:List<FormReport> = emptyList())
 
 /** Length-prefixed records preserve names, multiline notes and arbitrary user text. */
 internal fun encodeRecords(records:List<List<String>>):String=buildString {
@@ -72,6 +72,7 @@ internal fun PrototypeState.savedText():String {
     rows+=listOf("exerciseAthlete",exerciseAthlete.name)
     if(exerciseAthleteCustom)rows+=listOf("exerciseAthleteCustom","true")
     rows+=listOf("gym")+gymGear;rows+=listOf("favorites")+favorites
+    rows+=listOf("calisthenicsGear")+calisthenicsGear
     rows+=listOf("goals")+goals;rows+=listOf("equipment")+equipment
     rows+=listOf("body")+bodyEntries
     bodyLogs.take(300).forEach { b ->
@@ -116,6 +117,16 @@ internal fun PrototypeState.savedText():String {
     }
     exercises.filter{it.custom || it.name !in DemoExercises.map(Exercise::name)}.forEach{rows+=listOf("custom",it.name,it.muscle,it.equipment,it.difficulty,it.reps,it.weight,it.customTracking?.name.orEmpty())}
     savedWorkouts.forEachIndexed{i,w->rows+=listOf("saved",i.toString(),w.title,w.duration.toString(),w.notes,w.id,w.timestamp.toString(),w.volumeKg.toString(),w.rewardXp.toString());w.sets.forEach{(name,sets)->rows+=listOf("loggedExercise",i.toString(),name);sets.forEach{s->rows+=listOf("logged",i.toString(),name,s.kg,s.reps,s.done.toString(),s.kind.name,s.workoutIndex?.toString().orEmpty(),s.rpe)}}}
+    savedWorkouts.forEachIndexed { i, w ->
+        w.formReports.forEach { r ->
+            rows += listOf("formReport", i.toString(), r.exercise, r.setIndex.toString(), r.confidence.toString(),
+                r.score?.toString().orEmpty(), r.repetitions.toString(), r.limited.orEmpty(), r.videoId.orEmpty(),
+                encodeRecords(r.findings.map { listOf(it.label, it.feedback, it.attention.toString()) }),
+                encodeRecords(r.representativePose.map { (joint, point) ->
+                    listOf(joint.name, point.x.toString(), point.y.toString(), point.confidence.toString())
+                }))
+        }
+    }
     savedActivities.forEach{a->
         rows+=listOf("activity",a.id,a.type,a.duration.toString(),a.metric?.toString().orEmpty(),a.notes,a.timestamp.toString(),a.rewardXp.toString())
         if(a.routePoints.isNotEmpty()){
@@ -201,6 +212,7 @@ internal fun PrototypeState.restoreText(text:String):Boolean {
         var knownExerciseAthlete:ExerciseAthleteVariant?=null
         exerciseAthleteCustom=false
         records.forEach{r->when(r.firstOrNull()) {
+            "calisthenicsGear" -> { calisthenicsGear.clear(); calisthenicsGear.addAll(r.drop(1).filter { it in setOf("Pull-up bar","Low bar","Dip bars","Sliders") }) }
             "profile"->{require(r.size==16);name=r[1];age=r[2];height=r[3];weight=r[4];gender=r[5];units=r[6];experience=r[7];trainingMode=TrainingMode.valueOf(r[8]);homeGear=r[9];theme=r[10];onboarding=r[11].toBooleanStrict();level=r[12].toInt().coerceAtLeast(1);xp=r[13].toInt().coerceAtLeast(0);coins=r[14].toInt().coerceAtLeast(0);tokens=r[15].toInt().coerceAtLeast(0)}
             "companionStats"->{require(r.size==5);companionStats=CompanionStats(r[1].toInt(),r[2].toInt(),r[3].toInt(),r[4].toInt())}
             "folkloreGame"->{
@@ -409,6 +421,17 @@ internal fun PrototypeState.restoreText(text:String):Boolean {
                 if(index<0)exercises+=saved else exercises[index]=saved
             }
             "saved"->{require(r[1].toInt()==savedWorkouts.size);savedWorkouts+=SavedWorkout(r[2],r[3].toInt(),r[4],emptyMap(),r.getOrNull(5)?:kotlin.random.Random.nextLong().toString(16),r.getOrNull(6)?.toLong()?:0,r.getOrNull(7)?.toDouble()?:0.0,r.getOrNull(8)?.toInt()?:0)}
+            "formReport" -> {
+                val i = r[1].toInt()
+                val w = savedWorkouts[i]
+                val report = FormReport(r[2], r[3].toInt(), r[4].toFloat().coerceIn(0f,1f), r[5].toIntOrNull(),
+                    r[6].toInt(), decodeRecords(r[9]).map { FormFinding(it[0],it[1],it[2].toBooleanStrict()) },
+                    r[7].ifBlank { null }, r[8].takeIf { it.matches(Regex("[a-f0-9-]{36}")) },
+                    r.getOrNull(10)?.let { encoded -> decodeRecords(encoded).associate { p ->
+                        Joint.valueOf(p[0]) to PosePoint(p[1].toFloat(), p[2].toFloat(), p[3].toFloat())
+                    } }.orEmpty())
+                savedWorkouts[i] = w.copy(formReports = w.formReports + report)
+            }
             "loggedExercise"->{val i=r[1].toInt();val w=savedWorkouts[i];savedWorkouts[i]=w.copy(sets=w.sets+(r[2] to emptyList()))}
             "logged"->{val i=r[1].toInt();val w=savedWorkouts[i];savedWorkouts[i]=w.copy(sets=w.sets+(r[2] to (w.sets[r[2]].orEmpty()+SetRow(r[3],r[4],r[5].toBooleanStrict(),r.getOrNull(6)?.let(SetKind::valueOf)?:SetKind.Working,r.getOrNull(7)?.toIntOrNull()?.takeIf{it>=0},r.getOrNull(8).orEmpty()))))}
             "activity"->{require(r[2] in ActivityTypes);val duration=r[3].toInt();require(duration in 1..604800);val metric=r[4].ifBlank{null}?.toDouble();require(metric==null||(metric.isFinite()&&metric>=0));savedActivities+=SavedActivity(r[1],r[2],duration,metric,r[5],r[6].toLong(),r[7].toInt())}
@@ -660,7 +683,7 @@ internal fun PrototypeState.restoreText(text:String):Boolean {
     workoutTypes.clear();workoutTypes.addAll(restored.workoutTypes);restDays.clear();restDays.addAll(restored.restDays)
     bodyEntries.clear();bodyEntries.addAll(restored.bodyEntries)
     bodyLogs.clear();bodyLogs.addAll(restored.bodyLogs)
-    gymGear.clear();gymGear.addAll(restored.gymGear);favorites.clear();favorites.addAll(restored.favorites);goals.clear();goals.addAll(restored.goals);equipment.clear();equipment.addAll(restored.equipment)
+    gymGear.clear();gymGear.addAll(restored.gymGear);calisthenicsGear.clear();calisthenicsGear.addAll(restored.calisthenicsGear);favorites.clear();favorites.addAll(restored.favorites);goals.clear();goals.addAll(restored.goals);equipment.clear();equipment.addAll(restored.equipment)
     sessions.clear();sessions.addAll(restored.sessions);routines.clear();routines.addAll(restored.routines);exercises.clear();exercises.addAll(restored.exercises);savedWorkouts.clear();savedWorkouts.addAll(restored.savedWorkouts);savedActivities.clear();savedActivities.addAll(restored.savedActivities);owned.clear();owned.addAll(restored.owned);savedOutfits.clear();savedOutfits.addAll(restored.savedOutfits)
     workoutName=restored.workoutName;sessionSetCount=restored.sessionSetCount;sessionReps=restored.sessionReps;sessionSeconds=restored.sessionSeconds;workoutNotes=restored.workoutNotes;workoutSaved=restored.workoutSaved;sessionPaused=true
     workoutExercises.clear();workoutExercises.addAll(restored.workoutExercises);sets.clear();sets.putAll(restored.sets)

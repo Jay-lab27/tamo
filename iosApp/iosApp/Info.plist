@@ -7,7 +7,7 @@
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
     <key>NSCameraUsageDescription</key>
-    <string>Use the camera to take progress photos and create share cards.</string>
+    <string>Use the camera for progress photos, share cards, and optional workout form recording.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Select existing progress photos to create custom TAMO share cards.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>

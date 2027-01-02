@@ -14,6 +14,7 @@ import platform.Foundation.NSUserDomainMask
 internal actual fun rememberDeviceDataCleaner(): DeviceDataCleaner = remember {
     object : DeviceDataCleaner {
         override fun clearAllPlatformData() {
+            IosFormBridge.host?.clearVideos()
             runCatching {
                 NSUserDefaults.standardUserDefaults.removeObjectForKey("tamo_training_state_v1")
             }

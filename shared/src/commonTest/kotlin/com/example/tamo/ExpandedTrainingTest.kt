@@ -28,7 +28,8 @@ class ExpandedTrainingTest {
     @Test fun assistedAndAccessoryWorkRequiresActualEquipment() {
         val assisted=exercise("Band-assisted pull-up")
         assertFalse(assisted.matches(TrainingMode.Gym,"No equipment",setOf("Pull-up bar")))
-        assertTrue(assisted.matches(TrainingMode.Home,"Bar + bands"))
+        assertFalse(assisted.matches(TrainingMode.Home,"Bar + bands"))
+        assertTrue(assisted.matches(TrainingMode.Home,"Bar + bands + stable step"))
         assertFalse(exercise("Reverse pec deck").matches(TrainingMode.Gym,"No equipment",setOf("Pec deck")))
         assertFalse(exercise("Sliding hamstring curl").matches(TrainingMode.Home,"No equipment"))
         assertTrue(exercise("Sliding hamstring curl").matches(TrainingMode.Home,"Sliders"))

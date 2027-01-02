@@ -40,6 +40,7 @@ All personal and fitness records below are stored exclusively in app-private sto
 | **App Settings & Reminders** | Theme, reduced motion, sound/haptics, local reminder schedules, workout reminders, virtual coin/XP/cosmetic progression | Persist preferences and trigger local device reminder notifications | Optional; reminder notifications require permission on Android 13+ |
 
 ### Storage Locations
+- **Optional form analysis on Android and iOS:** Camera frames are processed on the device. Saving an analysis stores its feedback and a compact representative joint diagram in the workout record. A silent video is retained in app-private storage only when you choose to keep it. Saved videos are excluded from app backups and can be deleted from workout history.
 - **Android:** App-private internal files (`filesDir/training-state-v1.txt`, `filesDir/progress_photos/`, `filesDir/osmdroid/`, `filesDir/models/`) and private `SharedPreferences` (`tamo_steps`, `tamo_reminder_rules`, `tamo_osmdroid_prefs`). On Android, `training-state-v1.txt`, `sharedpref`, `progress_photos/`, `osmdroid/`, `models/`, and `tamo_shares/` are explicitly excluded from Google Cloud Auto Backup and device-to-device transfer (`backup_rules.xml` and `data_extraction_rules.xml`).
 - **iOS:** App-private `NSDocumentDirectory` (`training-state-v1.txt`, `progress_photos/`). Any legacy entry under `NSUserDefaults` (`tamo_training_state_v1`) is migrated/removed on write and cleared during local data erasure.
 

@@ -527,7 +527,7 @@ internal fun PrototypeState.computeRoutineMuscleRegions(exerciseNames: List<Stri
         Muscle.Quads -> FlexMuscleRegion.Quadriceps
         Muscle.Hamstrings -> FlexMuscleRegion.Hamstrings
         Muscle.Glutes, Muscle.HipFlexors, Muscle.Adductors -> FlexMuscleRegion.Glutes
-        Muscle.Gastrocnemius, Muscle.Soleus -> FlexMuscleRegion.Calves
+        Muscle.Gastrocnemius, Muscle.Soleus, Muscle.TibialisAnterior -> FlexMuscleRegion.Calves
     }
     val primary = linkedSetOf<FlexMuscleRegion>()
     val secondary = linkedSetOf<FlexMuscleRegion>()

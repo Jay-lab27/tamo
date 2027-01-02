@@ -5,6 +5,16 @@ import kotlin.math.*
 import kotlin.test.*
 
 class AnimationMechanicsTest {
+    @Test fun shrugShoulderLiftUsesARoundedSymmetricSocketField() {
+        val center=shrugShoulderLiftWeight(.105f,1.4f,1.425f)
+        val near=shrugShoulderLiftWeight(.24f,1.4f,1.425f)
+        val edge=shrugShoulderLiftWeight(.36f,1.4f,1.425f)
+        assertTrue(center>.99f,"Shoulder socket should receive full lift")
+        assertTrue(near>0f&&near<center,"Trapezius lift should taper across the shoulder cap")
+        assertTrue(edge<near,"Lift should fade smoothly before the upper arm")
+        assertEquals(near,shrugShoulderLiftWeight(-.24f,1.4f,1.425f),.0001f)
+    }
+
     private fun exercise(name:String)=DemoExercises.first{it.name==name}
     private fun close(expected:Float,actual:Float,label:String)=assertTrue(abs(expected-actual)<.002f,"$label: expected $expected, got $actual")
     @Test fun allCatalogAnimationsUseOneConstantLengthSkeleton() {
@@ -36,7 +46,8 @@ class AnimationMechanicsTest {
         DemoExercises.filter{guideFor(it.name)?.movement in standing}.forEach{e->
             val start=poseFor(e,0f)
             (0..32).forEach{frame->val body=poseFor(e,frame/32f)
-                for(i in 0..1)close(0f,(body.feet[i]-start.feet[i]).length(),"${e.name} planted foot $i at $frame")
+                val planted = if (e.name in setOf("Pistol squat", "Single-leg Romanian deadlift")) listOf(1) else listOf(0,1)
+                for(i in planted)close(0f,(body.feet[i]-start.feet[i]).length(),"${e.name} planted foot $i at $frame")
             }
         }
     }

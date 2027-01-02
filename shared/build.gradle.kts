@@ -42,6 +42,11 @@ kotlin {
     }
     sourceSets {
         androidMain.dependencies {
+            implementation("androidx.camera:camera-camera2:1.4.2")
+            implementation("androidx.camera:camera-lifecycle:1.4.2")
+            implementation("androidx.camera:camera-view:1.4.2")
+            implementation("androidx.camera:camera-video:1.4.2")
+            implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
             implementation(libs.androidx.activity.compose)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.osmdroid.android)

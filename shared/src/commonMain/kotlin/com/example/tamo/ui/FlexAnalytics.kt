@@ -459,7 +459,7 @@ fun PrototypeState.computeMuscleHeatMap(window: FlexPeriodWindow, nowMs: Long = 
         Muscle.Quads -> listOf(FlexMuscleRegion.Quadriceps)
         Muscle.Hamstrings -> listOf(FlexMuscleRegion.Hamstrings)
         Muscle.Glutes, Muscle.HipFlexors, Muscle.Adductors -> listOf(FlexMuscleRegion.Glutes)
-        Muscle.Gastrocnemius, Muscle.Soleus -> listOf(FlexMuscleRegion.Calves)
+        Muscle.Gastrocnemius, Muscle.Soleus, Muscle.TibialisAnterior -> listOf(FlexMuscleRegion.Calves)
     }
 
     val totals = LinkedHashMap<FlexMuscleRegion, Double>().apply { FlexMuscleRegion.entries.forEach { this[it] = 0.0 } }

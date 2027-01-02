@@ -1637,10 +1637,13 @@ private fun ChestOverlay(
         if (phase == 2 && revealedCards >= rewards.size) runCatching { actionFocus.requestFocus() }
     }
 
-    // Real-time shake decay, flash decay, and coin fountain clock
-    LaunchedEffect(rewards, revision) {
+    // Real-time shake decay, flash decay, and coin fountain clock. Keep the
+    // per-frame clock alive through the reveal, then release it once visuals settle.
+    LaunchedEffect(rewards, revision, phase) {
         var prevNs = 0L
-        while (true) {
+        var sawEffect = false
+        var idleFrames = 0
+        while (idleFrames < 30) {
             withFrameNanos { ns ->
                 if (prevNs != 0L) {
                     val dt = ((ns - prevNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
@@ -1650,6 +1653,14 @@ private fun ChestOverlay(
                     if (phase == 2 && burstSec < 2.8f) burstSec += dt
                 }
                 prevNs = ns
+                val effectActive = trauma > 0.01f || impactFlash > 0.01f ||
+                    abs(chestBounce - 1f) > 0.01f || (phase == 2 && burstSec < 2.8f)
+                if (effectActive) {
+                    sawEffect = true
+                    idleFrames = 0
+                } else if (sawEffect) {
+                    idleFrames++
+                }
             }
         }
     }

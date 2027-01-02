@@ -80,6 +80,7 @@ internal class AthleteMuscleMask(private val model: BakedBlenderAthlete) {
             mask(Muscle.Adductors, thigh.band(.11f, .76f, .115f) * feather(-thigh.outside, .018f, .041f))
             mask(Muscle.Gastrocnemius, calf.band(.08f, .56f, .085f) * feather(-calf.front, .004f, .033f))
             mask(Muscle.Soleus, calf.band(.45f, .77f, .085f) * feather(-calf.front, .005f, .026f))
+            mask(Muscle.TibialisAnterior, calf.band(.10f, .79f, .070f) * feather(calf.front, .008f, .028f))
         }
     }
 

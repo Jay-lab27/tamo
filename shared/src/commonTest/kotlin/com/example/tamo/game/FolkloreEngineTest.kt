@@ -25,6 +25,21 @@ class FolkloreEngineTest {
         }
     }
 
+    @Test fun enemyAndBossThreatRisesAcrossRunStages() {
+        val early = progressiveIncomingDamageScale(0f, 1f)
+        val middle = progressiveIncomingDamageScale(5f * 60f, 1f)
+        val late = progressiveIncomingDamageScale(10f * 60f, 1f)
+        assertTrue(early < middle && middle < late, "enemy damage should rise with elapsed run time")
+        assertTrue(progressiveIncomingDamageScale(5f * 60f, 1.2f) > middle, "harder modes should remain harder")
+
+        val phaseOne = bossAttackDamageMultiplier(1)
+        val phaseTwo = bossAttackDamageMultiplier(2)
+        val phaseThree = bossAttackDamageMultiplier(3)
+        val lateBossRush = bossAttackDamageMultiplier(3, bossRushRank = 4)
+        assertTrue(phaseOne < phaseTwo && phaseTwo < phaseThree, "later boss phases should hit harder")
+        assertTrue(lateBossRush > phaseThree, "later Boss Rush bosses should hit harder")
+    }
+
     @Test fun simulationRunsWithoutCrashingAndProgresses() {
         val e = FolkloreEngine(HeroStats(8, 8, 8, 8, 8), seed = 7)
         run(e, 240f, walk = true)
@@ -110,7 +125,7 @@ class FolkloreEngineTest {
         if (e.time > 600f) {
             assertTrue(e.stageIndex >= 5, "Stage should escalate every 2 minutes: stage=${e.stageIndex}")
             assertTrue(EnemyType.Bakunawa in e.seenEnemies)
-            assertTrue(EnemyType.MariaMakiling in e.seenEnemies, "Second major boss should appear by 10:00")
+            assertTrue(EnemyType.MariaMakiling in e.seenEnemies, "Second major boss should appear by 10:00; time=${e.time}, state=${e.state}, hp=${e.hp}, bossAlive=${e.bossAlive}")
         }
         assertTrue(e.projectiles.size <= 320)
         assertTrue(e.fx.size <= 180)

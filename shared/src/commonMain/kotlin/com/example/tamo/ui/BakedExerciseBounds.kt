@@ -3,12 +3,12 @@ package com.example.tamo.ui
 /** Generated from complete-motion meshes by tools/build_exercise_bounds.py.
  * Includes equipment, supported reset trajectories, both sides and the shared
  * gender margin. Geometry changes must regenerate and validate this small table.
- * Source SHA256: 0794cf2dcb9dbdecaf6aff7431c43934c63a7c3f94ec5e001223e4c93c61332d
+ * Source SHA256: be45248bb9e02ee7d4790852199b3dd78d12c5ce4353524daa28d6e8ba501982
  */
 internal object BakedExerciseBounds {
     private val bounds:Map<String,ModelBounds> by lazy { mapOf(
         "Barbell bench press" to ModelBounds(V3(-0.775f,-0.025f,-0.89045835f),V3(0.775f,1.3040668f,0.70831686f)),
-        "Dumbbell shoulder press" to ModelBounds(V3(-0.562f,-0.025f,-0.16893925f),V3(0.562f,2.1060002f,0.27045837f)),
+        "Dumbbell shoulder press" to ModelBounds(V3(-0.552f,-0.025f,-0.16893925f),V3(0.552f,2.1060002f,0.27045837f)),
         "Incline dumbbell press" to ModelBounds(V3(-0.547f,-0.025f,-0.9104583f),V3(0.547f,1.4269922f,0.6774287f)),
         "Triceps pushdown" to ModelBounds(V3(-0.525f,-0.025f,-0.13908252f),V3(0.525f,2.1330001f,1.165f)),
         "Barbell squat" to ModelBounds(V3(-0.775f,-0.025f,-0.3568776f),V3(0.775f,1.7388839f,0.34180778f)),
@@ -38,7 +38,7 @@ internal object BakedExerciseBounds {
         "Cable curl" to ModelBounds(V3(-0.525f,-0.025f,-0.16893925f),V3(0.525f,2.065f,1.165f)),
         "Dumbbell Romanian deadlift" to ModelBounds(V3(-0.525f,-0.025f,-0.4202028f),V3(0.525f,1.7388839f,0.4944456f)),
         "Dumbbell reverse lunge" to ModelBounds(V3(-0.525f,-0.025f,-0.8599841f),V3(0.525f,1.7388839f,0.27106515f)),
-        "Dumbbell calf raise" to ModelBounds(V3(-0.525f,-0.025f,-0.16893925f),V3(0.525f,1.8203015f,0.27106515f)),
+        "Dumbbell calf raise" to ModelBounds(V3(-0.525f,-0.025f,-0.17289296f),V3(0.525f,1.8203015f,0.27106515f)),
         "Machine chest press" to ModelBounds(V3(-0.68499994f,-0.025f,-0.48499998f),V3(0.68499994f,1.6058168f,0.5961644f)),
         "Horizontal leg press" to ModelBounds(V3(-0.68499994f,-0.025f,-0.8281429f),V3(0.68499994f,1.2819694f,1.045f)),
         "Leg extension" to ModelBounds(V3(-0.68499994f,-0.025f,-0.48499998f),V3(0.68499994f,1.3988837f,1.0324109f)),
@@ -57,8 +57,8 @@ internal object BakedExerciseBounds {
         "Dumbbell chest fly" to ModelBounds(V3(-0.89815736f,-0.025f,-0.89045835f),V3(0.89815736f,1.2084308f,0.70831686f)),
         "Cable chest fly" to ModelBounds(V3(-1.01f,-0.025f,-0.27304164f),V3(1.01f,2.025f,0.73641723f)),
         "Pec deck fly" to ModelBounds(V3(-0.88244116f,-0.025f,-0.335f),V3(0.88244116f,1.505f,0.6327335f)),
-        "Barbell overhead press" to ModelBounds(V3(-0.775f,-0.025f,-0.20500001f),V3(0.775f,2.24f,0.425f)),
-        "Seated dumbbell shoulder press" to ModelBounds(V3(-0.562f,-0.025f,-0.29500002f),V3(0.562f,1.736f,0.6104583f)),
+        "Barbell overhead press" to ModelBounds(V3(-0.775f,-0.025f,-0.20500001f),V3(0.775f,2.2400002f,0.415f)),
+        "Seated dumbbell shoulder press" to ModelBounds(V3(-0.552f,-0.025f,-0.29500002f),V3(0.552f,1.736f,0.6104583f)),
         "Dumbbell front raise" to ModelBounds(V3(-0.525f,-0.025f,-0.16893925f),V3(0.525f,1.7388839f,0.68214816f)),
         "Bent-over reverse fly" to ModelBounds(V3(-0.92571884f,-0.025f,-0.40512517f),V3(0.92571884f,1.3251985f,0.49483946f)),
         "Dumbbell shrug" to ModelBounds(V3(-0.525f,-0.025f,-0.16893925f),V3(0.525f,1.7388839f,0.27045837f)),
@@ -107,7 +107,7 @@ internal object BakedExerciseBounds {
         "Straight-arm cable pulldown" to ModelBounds(V3(-0.525f,-0.025f,-0.14078742f),V3(0.525f,2.1330001f,1.165f)),
         "Single-arm cable lateral raise" to ModelBounds(V3(-1.005f,-0.025f,-0.16893925f),V3(1.005f,1.7388839f,0.575f)),
         "Reverse pec deck" to ModelBounds(V3(-0.87983394f,-0.025f,-0.29500002f),V3(0.87983394f,1.6049999f,0.85499996f)),
-        "Farmer's carry" to ModelBounds(V3(-0.525f,-0.025f,-0.16893925f),V3(0.525f,1.7388839f,0.34288478f)),
+        "Farmer's carry" to ModelBounds(V3(-0.525f,-0.025f,-0.1728926f),V3(0.525f,1.7388839f,0.34288478f)),
         "Shoulder circles" to ModelBounds(V3(-0.9759033f,-0.025f,-0.27957913f),V3(0.9759033f,1.7388839f,0.29701045f)),
         "Wall slides" to ModelBounds(V3(-0.745f,-0.025f,-0.21000001f),V3(0.745f,2.2450001f,0.27045837f)),
         "Hip hinge drill" to ModelBounds(V3(-0.525f,-0.025f,-0.4202028f),V3(0.525f,1.7388839f,0.4944456f)),
@@ -162,7 +162,33 @@ internal object BakedExerciseBounds {
         "Flutter kicks" to ModelBounds(V3(-0.525f,-0.025f,-1.0337282f),V3(0.525f,0.7713272f,0.7333336f)),
         "Kettlebell swing" to ModelBounds(V3(-0.525f,-0.025f,-0.43135646f),V3(0.525f,1.7388839f,0.8118661f)),
         "Jump rope" to ModelBounds(V3(-0.525f,-0.025f,-0.71193546f),V3(0.525f,2.0308647f,1.1118069f)),
-        "High knees" to ModelBounds(V3(-0.525f,-0.025000008f,-0.16307741f),V3(0.525f,1.7737379f,0.5577442f))
+        "High knees" to ModelBounds(V3(-0.525f,-0.025000008f,-0.16307741f),V3(0.525f,1.7737379f,0.5577442f)),
+        "Wide-grip push-up" to ModelBounds(V3(-0.525f,-0.025931204f,-0.86752945f),V3(0.525f,0.85293204f,0.8076618f)),
+        "Tempo push-up" to ModelBounds(V3(-0.525f,-0.025f,-0.86752945f),V3(0.525f,0.852932f,0.7888187f)),
+        "Pause push-up" to ModelBounds(V3(-0.525f,-0.025f,-0.86752945f),V3(0.525f,0.852932f,0.7888187f)),
+        "Prone Y raise" to ModelBounds(V3(-0.814f,-0.025f,-1.1736368f),V3(0.814f,0.41873983f,1.0923474f)),
+        "Prone T raise" to ModelBounds(V3(-1.0009496f,-0.025f,-1.1736368f),V3(1.0009496f,0.41873983f,0.74527276f)),
+        "Prone W raise" to ModelBounds(V3(-0.7457868f,-0.025f,-1.1736368f),V3(0.7457868f,0.41873989f,0.8040204f)),
+        "Reverse snow angel" to ModelBounds(V3(-0.9951723f,-0.025f,-1.1643255f),V3(0.9951723f,0.38244435f,1.1971682f)),
+        "Frog pump" to ModelBounds(V3(-0.525f,-0.025f,-0.8104583f),V3(0.525f,0.5758796f,0.81327724f)),
+        "Glute bridge march" to ModelBounds(V3(-0.525f,-0.025f,-0.8147879f),V3(0.525f,0.7091592f,0.8048042f)),
+        "Squat pulse" to ModelBounds(V3(-0.525f,-0.025f,-0.3568776f),V3(0.525f,1.7388839f,0.54403716f)),
+        "Jump squat" to ModelBounds(V3(-0.525f,-0.025f,-0.3568776f),V3(0.525f,1.8988837f,0.5440693f)),
+        "Cossack squat" to ModelBounds(V3(-0.710609f,-0.025f,-0.16893925f),V3(0.710609f,1.6288836f,0.5900785f)),
+        "Single-leg Romanian deadlift" to ModelBounds(V3(-0.525f,-0.025f,-1.1587018f),V3(0.525f,1.7388839f,0.4944456f)),
+        "Wall tibialis raise" to ModelBounds(V3(-0.65f,-0.02500001f,-0.42000002f),V3(0.65f,2.025f,0.44011134f)),
+        "Plank reach" to ModelBounds(V3(-0.525f,-0.025464142f,-0.86751574f),V3(0.525f,0.6373266f,1.0590503f)),
+        "Side plank hip dips" to ModelBounds(V3(-0.54696834f,-0.025000015f,-1.0365112f),V3(0.54696834f,0.90460515f,0.6962224f)),
+        "Band face pull" to ModelBounds(V3(-0.525f,-0.025f,-0.20485324f),V3(0.525f,1.7388839f,1.0486732f)),
+        "Band lateral raise" to ModelBounds(V3(-0.88135535f,-0.025f,-0.16893925f),V3(0.88135535f,2.1129475f,1.0521646f)),
+        "Band squat" to ModelBounds(V3(-0.525f,-0.025f,-0.3568776f),V3(0.525f,2.1109266f,1.0531441f)),
+        "Kettlebell goblet squat" to ModelBounds(V3(-0.525f,-0.025f,-0.3568776f),V3(0.525f,1.7388839f,0.34191433f)),
+        "High-to-low cable fly" to ModelBounds(V3(-1.01f,-0.025f,-0.27304164f),V3(1.01f,2.025f,0.7244149f)),
+        "Single-leg leg press" to ModelBounds(V3(-0.68499994f,-0.025f,-0.8281429f),V3(0.68499994f,1.2819694f,1.045f)),
+        "Archer push-up" to ModelBounds(V3(-0.7455426f,-0.026130224f,-0.86752945f),V3(0.7455426f,0.85293204f,0.8076618f)),
+        "Pseudo planche push-up" to ModelBounds(V3(-0.525f,-0.025f,-0.8169852f),V3(0.525f,0.85293204f,0.88381886f)),
+        "Pistol squat" to ModelBounds(V3(-0.5258701f,-0.025f,-0.35870153f),V3(0.5258701f,1.7388839f,1.0666165f)),
+        "Tuck front lever hold" to ModelBounds(V3(-0.6999999f,-0.025f,-0.66389316f),V3(0.6999999f,2.1949098f,0.28888372f))
     ) }
-    fun forExercise(name:String):ModelBounds?=bounds[name]
+    fun forExercise(name:String):ModelBounds?=bounds[name] ?: TrainingVariationCatalog.find(name)?.let { bounds[it.base] }
 }

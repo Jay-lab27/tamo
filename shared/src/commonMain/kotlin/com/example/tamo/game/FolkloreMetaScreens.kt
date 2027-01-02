@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.example.tamo.ui.*
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
@@ -1076,9 +1077,11 @@ internal fun LootRevealOverlay(
     var burstSec by remember(reveal) { mutableFloatStateOf(0f) }
     val scrollIndexAnim = remember(reveal) { Animatable(0f) }
 
-    LaunchedEffect(reveal) {
+    LaunchedEffect(reveal, stage) {
         var prevNs = 0L
-        while (true) {
+        var sawEffect = false
+        var idleFrames = 0
+        while (idleFrames < 30) {
             withFrameNanos { ns ->
                 if (prevNs != 0L) {
                     val dt = ((ns - prevNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
@@ -1088,6 +1091,14 @@ internal fun LootRevealOverlay(
                     if (stage == 2 && burstSec < 2.8f) burstSec += dt
                 }
                 prevNs = ns
+                val effectActive = trauma > 0.01f || impactFlash > 0.01f ||
+                    abs(chestBounce - 1f) > 0.01f || (stage == 2 && burstSec < 2.8f)
+                if (effectActive) {
+                    sawEffect = true
+                    idleFrames = 0
+                } else if (sawEffect) {
+                    idleFrames++
+                }
             }
         }
     }

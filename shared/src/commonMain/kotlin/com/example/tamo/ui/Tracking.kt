@@ -195,7 +195,7 @@ fun PrototypeState.detailedMuscleSetUnits(period: String = "Week"): Map<String, 
         Muscle.Quads -> "Quads"
         Muscle.Hamstrings -> "Hamstrings"
         Muscle.Glutes, Muscle.HipFlexors, Muscle.Adductors -> "Glutes"
-        Muscle.Gastrocnemius, Muscle.Soleus -> "Calves"
+        Muscle.Gastrocnemius, Muscle.Soleus, Muscle.TibialisAnterior -> "Calves"
         Muscle.Abs, Muscle.Obliques, Muscle.Serratus -> "Core"
     }
     periodWorkouts(period).forEach { w ->

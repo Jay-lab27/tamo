@@ -387,12 +387,12 @@ fun MainPage(route: Route,s: PrototypeState,n: Navigator, screenArg: String = ""
                     BentoTile("Weekly goals", "Targets & pace", "stats", modifier = Modifier.weight(1f).fillMaxHeight()) { n.go(Route.FitnessGoals) }
                 }
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BentoTile("Movements", "${s.exercises.count{it.matches(s.trainingMode,s.homeGear,s.gymGear.toSet())}} guides", "play", modifier = Modifier.weight(1f).fillMaxHeight()) { n.go(Route.Library) }
+                    BentoTile("Movements", "${s.exercises.count{it.matches(s.trainingMode,s.homeGear,s.trainingEquipment())}} guides", "play", modifier = Modifier.weight(1f).fillMaxHeight()) { n.go(Route.Library) }
                     BentoTile("Progressions", "Skill pathways", "level", modifier = Modifier.weight(1f).fillMaxHeight()) { n.go(Route.Progressions) }
                 }
             }
             Section("Your routines","Create", index = "01"){s.editRoutine(null);n.go(Route.RoutineEdit)}
-            val availableRoutines=s.routines.filter{it.matches(s.trainingMode,s.homeGear,s.gymGear.toSet(),s.exercises)}
+            val availableRoutines=s.routines.filter{it.matches(s.trainingMode,s.homeGear,s.trainingEquipment(),s.exercises)}
             if(s.empty||availableRoutines.isEmpty())Empty("Your routine, your way","Create a sequence you can come back to.","Create routine"){s.editRoutine(null);n.go(Route.RoutineEdit)}
             else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 availableRoutines.forEachIndexed{idx, r->RoutineTile(r, index = "0${idx + 1}"){n.go(Route.Routine,r.name)}}
@@ -400,7 +400,7 @@ fun MainPage(route: Route,s: PrototypeState,n: Navigator, screenArg: String = ""
             Section("Popular workouts","See all", index = "02"){n.go(Route.Templates)}
             val myRoutineNames = remember(availableRoutines) { availableRoutines.mapTo(mutableSetOf()) { it.name } }
             val allTemplates = remember(s.routines.toList()) { (s.routines + DemoRoutines).distinctBy { it.name } }
-            val matchingTemplates = allTemplates.filter { it.name !in myRoutineNames && it.matches(s.trainingMode, s.homeGear, s.gymGear.toSet(), s.exercises) }
+            val matchingTemplates = allTemplates.filter { it.name !in myRoutineNames && it.matches(s.trainingMode, s.homeGear, s.trainingEquipment(), s.exercises) }
             val popularFirst = matchingTemplates.sortedBy { if (it.isPopular()) 0 else 1 }
             val templates = if (s.trainingMode == TrainingMode.Gym && popularFirst.size < 4) {
                 val seen = popularFirst.mapTo(mutableSetOf()) { it.name }

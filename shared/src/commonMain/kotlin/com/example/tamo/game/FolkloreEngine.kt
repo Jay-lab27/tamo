@@ -91,6 +91,19 @@ class Enemy(
     }
 }
 
+/** Incoming damage rises through a run, while boss phase and Boss Rush order add readable tiers. */
+internal fun progressiveIncomingDamageScale(timeSeconds: Float, modeHpMultiplier: Float): Float =
+    (0.65f + timeSeconds.coerceAtLeast(0f) / 60f * 0.12f) * modeHpMultiplier
+
+internal fun bossAttackDamageMultiplier(phase: Int, bossRushRank: Int = 0): Float {
+    val phaseScale = when (phase) {
+        2 -> 1.20f
+        3 -> 1.32f
+        else -> 1.08f
+    }
+    return phaseScale * (1f + 0.04f * bossRushRank.coerceIn(0, 4))
+}
+
 /** Telegraphed danger circle before a boss/kapre/storm strike erupts. */
 class BossStrike(
     var x: Float = 0f,
@@ -99,7 +112,8 @@ class BossStrike(
     var damage: Float = 15f,
     var timer: Float = 1f,
     var maxTimer: Float = 1f,
-    var hurtsEnemies: Boolean = false
+    var hurtsEnemies: Boolean = false,
+    var bossOwned: Boolean = false
 )
 
 /** Telegraphed beam or dive lane before firing. */
@@ -113,7 +127,8 @@ class BossBeam(
     var timer: Float = 1.1f,
     var maxTimer: Float = 1.1f,
     var activeTimer: Float = 0.25f,
-    var kind: Int = 0 // 0 = solar sunbeam, 1 = sarimanok dive lane
+    var kind: Int = 0, // 0 = solar sunbeam, 1 = sarimanok dive lane
+    var bossOwned: Boolean = false
 )
 
 /** Persistent enemy ground hazard: kind 0 = Nuno earth spike, 1 = Batibat nightmare miasma, 2 = Makiling thorn snare, 3 = Volcanic fissure */
@@ -1009,6 +1024,11 @@ class FolkloreEngine(
         return (linear + stageBoost) * config.mode.hpMul
     }
 
+    private fun bossAttackMultiplier(e: Enemy): Float {
+        val rushRank = if (config.mode == GameMode.BossRush) (bossRushIndex - 1).coerceAtLeast(0) else 0
+        return bossAttackDamageMultiplier(e.bossPhase, rushRank)
+    }
+
     private fun spawnProps(dt: Float) {
         propClock -= dt
         val movedDist = hypot(px - lastPropPlayerX, py - lastPropPlayerY)
@@ -1597,7 +1617,7 @@ class FolkloreEngine(
                 if (h.kind == 1 || h.kind == 2) inBatibatMiasma = true
                 if (h.tickCd <= 0f && iFrames <= 0f) {
                     h.tickCd = 0.75f
-                    hurt(h.damage)
+                    hurt(h.damage, heavyImpact = h.kind == 1 || h.kind == 2)
                 }
             }
         }
@@ -1618,7 +1638,7 @@ class FolkloreEngine(
                         damage(e, 34f * might, 30f, null)
                     }
                 } else if (dist2(px - bs.x, py - bs.y) < bs.radius * bs.radius && iFrames <= 0f) {
-                    hurt(bs.damage)
+                    hurt(bs.damage, heavyImpact = bs.bossOwned)
                 }
                 it.remove()
             }
@@ -1638,7 +1658,7 @@ class FolkloreEngine(
             } else {
                 bb.activeTimer -= dt
                 if (iFrames <= 0f && pointToSegmentDist(px, py, bb.x1, bb.y1, bb.x2, bb.y2) <= bb.width * 0.55f + 7f) {
-                    hurt(bb.damage)
+                    hurt(bb.damage, heavyImpact = bb.bossOwned)
                 }
                 if (bb.activeTimer <= 0f) it.remove()
             }
@@ -1950,7 +1970,7 @@ class FolkloreEngine(
             if (p.kind == 1 || p.kind == 3) {
                 val hitR = if (p.kind == 3) 14f else 12f
                 if (dist2(p.x - px, p.y - py) < hitR * hitR && iFrames <= 0f) {
-                    hurt(p.damage)
+                    hurt(p.damage, heavyImpact = p.kind == 3)
                     it.remove()
                     if (projPool.size < 160) projPool.addLast(p)
                 }
@@ -1993,7 +2013,7 @@ class FolkloreEngine(
     }
 
     private fun updateEnemies(dt: Float) {
-        val hpScaleDamage = (0.65f + time / 60f * 0.11f) * config.mode.hpMul
+        val hpScaleDamage = progressiveIncomingDamageScale(time, config.mode.hpMul)
         var contact: Enemy? = null
         val frozen = freezeTimer > 0f
         val n = enemies.size
@@ -2097,7 +2117,7 @@ class FolkloreEngine(
 
                 // Major Boss State Machine Patterns
                 if (e.type.boss) {
-                    updateBossBehavior(e, dx, dy, d, dt, hpScaleDamage)
+                    updateBossBehavior(e, dx, dy, d, dt, hpScaleDamage * bossAttackMultiplier(e))
                     sp *= (1f + 0.18f * (e.bossPhase - 1))
                 } else {
                     val mod = updateCreatureBehavior(e, dx, dy, sp, d, dt, hpScaleDamage)
@@ -2156,13 +2176,21 @@ class FolkloreEngine(
             }
         }
         props.removeAll { it.dead }
-        if (contact != null && iFrames <= 0f) hurt(contact.type.damage * hpScaleDamage)
+        if (contact != null && iFrames <= 0f) {
+            val impactScale = when {
+                contact.type.boss -> bossAttackMultiplier(contact)
+                contact.elite -> 1.10f
+                else -> 1f
+            }
+            hurt(contact.type.damage * hpScaleDamage * impactScale, heavyImpact = contact.type.boss || contact.elite)
+        }
     }
 
     /** Unique per-creature movement and attack patterns. Returns modified (dx, dy, speed). */
     private fun updateCreatureBehavior(e: Enemy, dxIn: Float, dyIn: Float, spIn: Float, d: Float, dt: Float, hpScaleDamage: Float): Triple<Float, Float, Float> {
         var dx = dxIn; var dy = dyIn
         var sp = spIn
+        val attackDamageScale = hpScaleDamage * if (e.elite) 1.10f else 1f
 
         when (e.type) {
             EnemyType.Tiyanak -> {
@@ -2189,7 +2217,7 @@ class FolkloreEngine(
                     repeat(spikes) { k ->
                         val offX = if (k == 0) 0f else (rng.nextFloat() - 0.5f) * 75f
                         val offY = if (k == 0) 0f else (rng.nextFloat() - 0.5f) * 75f
-                        groundHazards += GroundHazard(0, px + offX, py + offY, 26f, e.type.damage * hpScaleDamage, 0.85f, 3.2f, 3.2f)
+                        groundHazards += GroundHazard(0, px + offX, py + offY, 26f, e.type.damage * attackDamageScale, 0.85f, 3.2f, 3.2f)
                     }
                 }
             }
@@ -2219,7 +2247,7 @@ class FolkloreEngine(
                 if (e.actionCd <= 0f && d < 150f) {
                     e.actionCd = if (e.elite) 3.8f else 5.2f
                     val slamR = if (e.elite) 68f else 48f
-                    bossStrikes += BossStrike(e.x, e.y, slamR, e.type.damage * hpScaleDamage, 0.95f, 0.95f)
+                    bossStrikes += BossStrike(e.x, e.y, slamR, e.type.damage * attackDamageScale, 0.95f, 0.95f)
                     if (e.elite && enemies.size < MAX_ENEMIES) {
                         spawnEnemy(EnemyType.Nuno, e.x + 28f, e.y, difficultyHpMul(), false)
                     }
@@ -2236,7 +2264,7 @@ class FolkloreEngine(
                     val baseA = atan2(py - e.y, px - e.x)
                     for (s in 0 until shots) {
                         val a = baseA + (s - (shots - 1) / 2f) * 0.25f
-                        spawnProj(e.x, e.y, cos(a) * 105f, sin(a) * 105f, e.type.damage * hpScaleDamage, 3.6f, 1, 1, null)
+                    spawnProj(e.x, e.y, cos(a) * 105f, sin(a) * 105f, e.type.damage * attackDamageScale, 3.6f, 1, 1, null)
                     }
                 }
             }
@@ -2257,7 +2285,7 @@ class FolkloreEngine(
                 e.actionCd -= dt
                 if (e.actionCd <= 0f && d < 185f) {
                     e.actionCd = 5.4f
-                    groundHazards += GroundHazard(1, e.x, e.y, 44f, 6f * hpScaleDamage, 0.7f, 4.5f, 4.5f)
+                    groundHazards += GroundHazard(1, e.x, e.y, 44f, 6f * attackDamageScale, 0.7f, 4.5f, 4.5f)
                 }
             }
             EnemyType.Aswang -> {
@@ -2271,7 +2299,7 @@ class FolkloreEngine(
                     e.shootCd -= dt
                     if (e.shootCd <= 0f && d < 220f) {
                         e.shootCd = 2.8f
-                        spawnProj(e.x, e.y, dx * 125f, dy * 125f, e.type.damage * hpScaleDamage, 3.2f, 1, 3, null)
+                        spawnProj(e.x, e.y, dx * 125f, dy * 125f, e.type.damage * attackDamageScale, 3.2f, 1, 3, null)
                     }
                 }
             }
@@ -2307,7 +2335,7 @@ class FolkloreEngine(
             e.shootCd -= dt
             if (e.shootCd <= 0f && d < 260f) {
                 e.shootCd = 2.6f
-                spawnProj(e.x, e.y, (px - e.x) / d * 98f, (py - e.y) / d * 98f, e.type.damage * hpScaleDamage, 4f, 1, 1, null)
+                spawnProj(e.x, e.y, (px - e.x) / d * 98f, (py - e.y) / d * 98f, e.type.damage * attackDamageScale, 4f, 1, 1, null)
             }
         }
         return Triple(dx, dy, sp)
@@ -2330,7 +2358,7 @@ class FolkloreEngine(
                 }
                 val strikes = if (p2) 3 else 1
                 repeat(strikes) {
-                    bossStrikes += BossStrike(px + (rng.nextFloat() - 0.5f) * 70f, py + (rng.nextFloat() - 0.5f) * 70f, 44f, 22f * hpScaleDamage, 1.15f, 1.15f)
+                    bossStrikes += BossStrike(px + (rng.nextFloat() - 0.5f) * 70f, py + (rng.nextFloat() - 0.5f) * 70f, 44f, 22f * hpScaleDamage, 1.15f, 1.15f, bossOwned = true)
                 }
                 if (p2 && rng.nextFloat() < 0.45f) {
                     e.chargeTelegraph = 0.75f; e.chargeVx = dx; e.chargeVy = dy; cue(SoundCue.Warning)
@@ -2359,7 +2387,7 @@ class FolkloreEngine(
                 val laneLen = 280f
                 val bx2 = e.x + cos(baseAng) * laneLen
                 val by2 = e.y + sin(baseAng) * laneLen
-                bossBeams += BossBeam(e.x, e.y, bx2, by2, 30f, 22f * hpScaleDamage, 1.05f, 1.05f, 0.28f, kind = 1)
+                bossBeams += BossBeam(e.x, e.y, bx2, by2, 30f, 22f * hpScaleDamage, 1.05f, 1.05f, 0.28f, kind = 1, bossOwned = true)
                 val feathers = if (p2) 12 else 8
                 for (k in 0 until feathers) {
                     val a = baseAng + k * (2f * PI.toFloat() / feathers)
@@ -2379,10 +2407,10 @@ class FolkloreEngine(
                     bossBeams += BossBeam(
                         e.x - cos(ang) * len, e.y - sin(ang) * len,
                         e.x + cos(ang) * len, e.y + sin(ang) * len,
-                        22f, 24f * hpScaleDamage, 1.15f, 1.15f, 0.30f, kind = 0
+                        22f, 24f * hpScaleDamage, 1.15f, 1.15f, 0.30f, kind = 0, bossOwned = true
                     )
                 }
-                bossStrikes += BossStrike(px, py, 48f, 24f * hpScaleDamage, 1.1f, 1.1f)
+                bossStrikes += BossStrike(px, py, 48f, 24f * hpScaleDamage, 1.1f, 1.1f, bossOwned = true)
                 if (d < 220f && rng.nextFloat() < 0.5f) {
                     e.chargeTelegraph = 0.70f; e.chargeVx = dx; e.chargeVy = dy; cue(SoundCue.Warning)
                 }
@@ -2403,7 +2431,7 @@ class FolkloreEngine(
                             spawnEnemy(EnemyType.Aswang, e.x + 40f, e.y, difficultyHpMul() * 0.85f, false)
                         }
                         repeat(2) {
-                            bossStrikes += BossStrike(px + (rng.nextFloat() - 0.5f) * 80f, py + (rng.nextFloat() - 0.5f) * 80f, 44f, 22f * hpScaleDamage, 1.05f, 1.05f)
+                            bossStrikes += BossStrike(px + (rng.nextFloat() - 0.5f) * 80f, py + (rng.nextFloat() - 0.5f) * 80f, 44f, 22f * hpScaleDamage, 1.05f, 1.05f, bossOwned = true)
                         }
                     }
                     else -> {
@@ -2413,7 +2441,7 @@ class FolkloreEngine(
                         e.teleportX = px + cos(ta) * 110f
                         e.teleportY = py + sin(ta) * 110f
                         e.teleportTelegraph = 0.75f
-                        bossStrikes += BossStrike(e.teleportX, e.teleportY, 38f, 18f * hpScaleDamage, 0.8f, 0.8f)
+                        bossStrikes += BossStrike(e.teleportX, e.teleportY, 38f, 18f * hpScaleDamage, 0.8f, 0.8f, bossOwned = true)
                         for (k in 0 until 10) {
                             val a = k * (2f * PI.toFloat() / 10f)
                             spawnProj(e.x, e.y, cos(a) * 135f, sin(a) * 135f, 16f * hpScaleDamage, 3.5f, 1, 3, null)
@@ -2425,7 +2453,7 @@ class FolkloreEngine(
         }
     }
 
-    private fun hurt(rawAmount: Float) {
+    private fun hurt(rawAmount: Float, heavyImpact: Boolean = false) {
         if (dashTimer > 0f) return
         val reduced = rawAmount * (1f - damageReduction)
         if (shieldHp > 0f) {
@@ -2447,10 +2475,10 @@ class FolkloreEngine(
         noHitStreakSec = 0f
         if (bossAlive) bossNoHitFlag = false
         iFrames = 0.7f
-        hurtFlash = 0.25f
-        addTrauma(0.55f)
+        hurtFlash = if (heavyImpact) 0.34f else 0.25f
+        addTrauma(if (heavyImpact) 0.76f else 0.55f)
         hitStop(0.045f)
-        triggerFlash(2, 0.22f)
+        triggerFlash(2, if (heavyImpact) 0.30f else 0.22f)
         cue(SoundCue.Hurt)
     }
 

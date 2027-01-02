@@ -98,6 +98,7 @@ private fun muscleToAnatomicalZones(m: Muscle): List<AnatomicalZone> = when (m) 
     Muscle.Glutes -> listOf(AnatomicalZone.Glutes)
     Muscle.Adductors -> listOf(AnatomicalZone.Adductors)
     Muscle.Gastrocnemius, Muscle.Soleus -> listOf(AnatomicalZone.CalvesBack, AnatomicalZone.CalvesFront)
+    Muscle.TibialisAnterior -> listOf(AnatomicalZone.CalvesFront)
 }
 
 fun exerciseAnatomyMapping(

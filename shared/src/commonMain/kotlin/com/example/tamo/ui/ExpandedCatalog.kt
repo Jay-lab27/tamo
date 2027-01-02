@@ -1,13 +1,13 @@
 package com.example.tamo.ui
 
-enum class ExercisePurpose(val label:String) { Strength("Strength"), WarmUp("Warm-up"), Cooldown("Cooldown") }
+enum class ExercisePurpose(val label:String) { Strength("Strength"), Cardio("Cardio"), WarmUp("Warm-up"), Cooldown("Cooldown") }
 data class ExerciseEntry(val exercise:Exercise,val guide:MovementGuide,val targets:MuscleTargets,val required:Set<String> = emptySet(),val purpose:ExercisePurpose=ExercisePurpose.Strength)
-private fun entry(name:String,group:String,gear:String,movement:Movement,setup:String,steps:List<String>,mistakes:String,
+internal fun entry(name:String,group:String,gear:String,movement:Movement,setup:String,steps:List<String>,mistakes:String,
     primary:Set<Muscle>,supporting:Set<Muscle> = emptySet(),required:Set<String> = if(gear=="Bodyweight")emptySet() else setOf(gear),reps:String="10",weight:String="0",
     timed:Boolean=false,purpose:ExercisePurpose=ExercisePurpose.Strength,difficulty:String="Beginner") =
     ExerciseEntry(Exercise(name,group,gear,difficulty,reps,weight),MovementGuide(movement,setup,steps,mistakes,"",timed=timed),MuscleTargets(primary,supporting),required,purpose)
 
-val ExpandedEntries = listOf(
+val ExpandedEntries: List<ExerciseEntry> = listOf(
     entry("Band-assisted pull-up","Back","Pull-up bar",Movement.PullUp,
         "Use a secure bar and a loop band rated for pull-up assistance. Inspect it and use a stable step to enter the loop safely.",
         listOf("Set an even grip and place a knee or foot in the secured loop.","Brace and pull your chest toward the bar while driving the elbows down.","Lower under control, then use the step to exit the band."),
@@ -306,13 +306,16 @@ val ExpandedEntries = listOf(
         "Avoid leaning far backward to heave knees up, landing flat-footed heavily, or letting shoulders creep up.",setOf(Muscle.HipFlexors,Muscle.Quads),setOf(Muscle.Gastrocnemius,Muscle.Abs,Muscle.Glutes),emptySet(),reps="30",timed=true),
 
 )
-val ExpandedExercises get()=ExpandedEntries.map{it.exercise}
-private val expandedByName by lazy { ExpandedEntries.associateBy{it.exercise.name} }
-fun expandedEntry(name:String)=expandedByName[name]
+val ExpandedExercises: List<Exercise> get()=(ExpandedEntries + AdditionalExerciseEntries + CommonFitnessEntries).map{it.exercise}
+private val expandedByName by lazy { (ExpandedEntries + AdditionalExerciseEntries + CommonFitnessEntries).associateBy{it.exercise.name} }
+fun expandedEntry(name:String)=expandedByName[name] ?: TrainingVariationCatalog.entry(name)
 fun Exercise.purpose()=if(custom)ExercisePurpose.Strength else expandedEntry(name)?.purpose?:ExercisePurpose.Strength
 fun Exercise.displayName()=if(!custom&&name=="Incline dumbbell press")"Incline dumbbell chest press" else name
 data class ProgressionPath(val name:String,val detail:String,val movements:List<String>)
 val ProgressionPaths=listOf(
+    ProgressionPath("Advanced push-up control","Build a stable body line and pain-free wrist tolerance before attempting the advanced variations.",listOf("Push-up","Wide-grip push-up","Archer push-up","Pseudo planche push-up")),
+    ProgressionPath("Single-leg squat control","Use stable support and a comfortable depth. Progress only when the knee and foot remain controlled.",listOf("Bodyweight squat","Bodyweight split squat","Cossack squat","Pistol squat")),
+    ProgressionPath("Tuck lever preparation","Practice controlled hangs and pulling first. Use a secure bar and stop when shoulder control is lost.",listOf("Dead hang","Scapular pull-up","Pull-up","Tuck front lever hold")),
     ProgressionPath("Build your push-up","Choose a variation you can control. Move on when you can keep the same body line and controlled range.",listOf("Wall push-up","Incline push-up","Knee push-up","Push-up","Diamond push-up","Decline push-up")),
     ProgressionPath("Work toward a pull-up","Use the hang, shoulder-control and assisted options to practice. Negatives need a controlled descent and a step to reset; this is not a compulsory ladder.",listOf("Dead hang","Scapular pull-up","Band-assisted pull-up","Negative pull-up","Pull-up","Chin-up")),
     ProgressionPath("Control your core","Shorten the reach or hold before posture changes. These are different control challenges, not automatic level unlocks.",listOf("Dead bug","Bird dog","Plank","Side plank","Lying leg raise","Hollow-body hold","Hanging leg raise")),
@@ -368,15 +371,25 @@ val ExpandedRoutines=listOf(
     Routine("Full Body — 45-Min Barbell & KB","Full body / strength compounds & kettlebell power",45,listOf("Barbell squat","Barbell bench press","Barbell bent-over row","Barbell overhead press","Kettlebell swing","Ab wheel rollout"),"Intermediate",3,10,90),
     Routine("Chest & Back Classic","Upper body antagonist superset split",50,listOf("Barbell bench press","Barbell bent-over row","Incline dumbbell press","Lat pulldown","Dumbbell chest fly","Seated machine row"),"Intermediate",3,10,90),
 )
-internal val HomeEquipmentChoices = listOf("No equipment","Dumbbells","Resistance bands","Stable raised surface","Sliders","Bench + dumbbells","Bar + bands","Kettlebell","Jump rope","Ab wheel")
+internal val HomeEquipmentChoices = listOf("No equipment","Dumbbells","Resistance bands","Stable raised surface","Sliders","Bench + dumbbells","Bar + bands","Kettlebell","Jump rope","Ab wheel","Bands + secure anchor","Pull-up bar","Dip bars","Low bar","Bar + bands + stable step","Treadmill","Stationary bike","Rowing machine","Elliptical trainer","Stair climber")
 
 fun homeEquipment(gear:String):Set<String> = setOf("Wall","Doorway")+when(gear){
     "Dumbbells"->setOf("Dumbbells");"Resistance bands"->setOf("Resistance bands");"Sliders"->setOf("Sliders")
     "Stable raised surface"->setOf("Stable raised surface")
     "Bench + dumbbells"->setOf("Dumbbells","Flat bench","Adjustable bench","Stable raised surface")
-    "Bar + bands"->setOf("Pull-up bar","Resistance bands","Step platform")
+    "Bar + bands"->setOf("Pull-up bar","Resistance bands")
+    "Bar + bands + stable step"->setOf("Pull-up bar","Resistance bands","Step platform")
+    "Bands + secure anchor"->setOf("Resistance bands","Secure anchor")
+    "Pull-up bar"->setOf("Pull-up bar")
+    "Dip bars"->setOf("Dip bars")
+    "Low bar"->setOf("Low bar")
     "Kettlebell"->setOf("Kettlebell")
     "Jump rope"->setOf("Jump rope")
+    "Treadmill"->setOf("Treadmill")
+    "Stationary bike"->setOf("Stationary bike")
+    "Rowing machine"->setOf("Rowing machine")
+    "Elliptical trainer"->setOf("Elliptical trainer")
+    "Stair climber"->setOf("Stair climber")
     "Ab wheel"->setOf("Ab wheel")
     else->emptySet()
 }

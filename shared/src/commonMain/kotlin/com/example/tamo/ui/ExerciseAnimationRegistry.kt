@@ -14,7 +14,7 @@ internal data class ExerciseSample(val position:Float,val mirrored:Boolean=false
 /** Only small immutable recipes are global. Meshes/bitmaps stay viewport-owned.
  * Saved names remain compatible; IDs also allow unambiguous future deep links. */
 internal object ExerciseAnimationRegistry {
-    val all:List<ExerciseAnimationSpec> get()=AuthoredExerciseAnimations
+    val all:List<ExerciseAnimationSpec> by lazy { AuthoredExerciseAnimations + TrainingVariationCatalog.all.map { TrainingVariationCatalog.spec(it) } }
     private val byName by lazy { all.associateBy{it.name} }
     private val byId by lazy { all.associateBy{it.id} }
     fun find(key:String)=byName[key] ?: byId[key] ?: when(key) {
@@ -28,12 +28,24 @@ internal fun smoothStep(value:Float):Float {val x=value.coerceIn(0f,1f);return x
 internal fun exerciseSample(e:Exercise,phase:Float,side:ExerciseSide?=null,reverse:Boolean=false):ExerciseSample {
     val spec=requireNotNull(e.animationSpec()){"No authored animation for ${e.name}"}
     val t=((phase%1f)+1f)%1f
+    if (!e.custom) TrainingVariationCatalog.find(e.name)?.let { return ExerciseSample(it.position(t), cyclePhase = t) }
     val selected=side ?: if(spec.alternating)ExerciseSide.Alternate else if(spec.canonicalRight)ExerciseSide.Right else ExerciseSide.Left
     // Each walking cycle contains two planted strides. The side control selects the lead.
     if (e.name == "Dumbbell walking lunge") return ExerciseSample(t, selected == ExerciseSide.Right, t)
     val alternate=selected==ExerciseSide.Alternate && spec.alternating
     val local=if(alternate)(t*2)%1f else t
     val mirrored=spec.sided && if(alternate)t>=.5f else (selected==ExerciseSide.Right)!=spec.canonicalRight
+    if (e.name in setOf("Tempo push-up","Pause push-up","Squat pulse","Jump squat")) {
+        val points = when(e.name) {
+            "Tempo push-up" -> listOf(0f to 0f, .68f to 1f, 1f to 0f)
+            "Pause push-up" -> listOf(0f to 0f, .36f to 1f, .58f to 1f, 1f to 0f)
+            "Squat pulse" -> listOf(0f to 0f, .30f to 1f, .47f to .65f, .63f to 1f, 1f to 0f)
+            else -> listOf(0f to 0f, .25f to 1f, .34f to 0f, .66f to 0f, .77f to 1f, 1f to 0f)
+        }
+        val (a,b)=points.zipWithNext().first { (a,b) -> t >= a.first && t <= b.first }
+        val f=smoothStep((t-a.first)/(b.first-a.first))
+        return ExerciseSample(a.second+(b.second-a.second)*f,mirrored,t)
+    }
     val position=when(spec.motion) {
         ExerciseMotion.Hold->0f
         ExerciseMotion.Orbit->if(reverse)1-local else local

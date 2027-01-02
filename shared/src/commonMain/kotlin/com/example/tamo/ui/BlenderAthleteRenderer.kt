@@ -128,6 +128,14 @@ private object BlenderPalette {
     fun colors(anatomy: Boolean) = if (anatomy) anatomyColors else previewColors
 }
 
+/** A soft, rounded clavicle/trapezius field avoids two sharp shoulder peaks during shrugs. */
+internal fun shrugShoulderLiftWeight(x: Float, y: Float, shoulderY: Float): Float {
+    val dx=(abs(x)-.105f)/.235f
+    val dy=(y-(shoulderY-.025f))/.245f
+    val radius=sqrt(dx*dx+dy*dy)
+    return 1f-smoothStep((radius-.34f)/.66f)
+}
+
 internal object BakedBlenderAthleteStore {
     val male: BakedBlenderAthlete by lazy { decodeTea2(BakedBlenderAthletesData.maleTea2Parts) }
     val female: BakedBlenderAthlete by lazy { decodeTea2(BakedBlenderAthletesData.femaleTea2Parts) }
@@ -371,7 +379,7 @@ internal data class AthleteBoneFrame(
 /** Skin and append the Blender athlete directly driven by TAMO BodyPose. */
 internal fun appendBlenderExerciseAthlete(
     b: MeshBuilder,
-    e: Exercise,
+    requested: Exercise,
     pose: BodyPose,
     p: Float,
     axis: V3,
@@ -382,6 +390,9 @@ internal fun appendBlenderExerciseAthlete(
     athleteBlend: Float,
     outBones: MutableList<AthleteBoneFrame>? = null,
 ) {
+    val e = if (requested.custom) requested else TrainingVariationCatalog.find(requested.name)?.let { v ->
+        DemoExercises.first { it.name == v.base }
+    } ?: requested
     val useMale = athlete == ExerciseAthleteVariant.Male || athleteBlend >= 0.5f
     val model = when {
         useMale && b.economical -> BakedBlenderAthleteStore.maleEcon
@@ -523,10 +534,8 @@ internal fun appendBlenderExerciseAthlete(
             val poseArmAxis = poseArmVec * (1f / poseArmLen)
             val poseExt = (poseArmLen / 0.59f).coerceIn(0.20f, 1.0f)
             val actualArmSpan = (wristTarget - shStart).length().coerceAtLeast(0.06f)
-            val straightBlend = smoothStep((poseExt - 0.84f) / 0.10f)
-            val straightArmLen = (actualArmSpan / poseExt).coerceIn(armRestLen * 0.88f, armRestLen * 1.20f)
-            val bentArmLen = (actualArmSpan / poseExt).coerceIn(armRestLen * 0.96f, armRestLen * 1.08f)
-            val desiredArmLen = (bentArmLen * (1f - straightBlend) + straightArmLen * straightBlend)
+            val desiredArmLen = (actualArmSpan / poseExt)
+                .coerceIn(armRestLen * 0.96f, armRestLen * 1.08f)
                 .coerceAtLeast(actualArmSpan + 0.0008f)
             val armScale = desiredArmLen / armRestLen
             val rawElOffset = elTargetRaw - poseShRoot
@@ -600,7 +609,7 @@ internal fun appendBlenderExerciseAthlete(
         val benchInstep = ((movement == Movement.SplitSquat && e.name != "Bodyweight split squat") || movement == Movement.OneArmRow) && poseIdx == 1
         val plantedKneelingFoot = fixedKneelingBase || kneelingSupport
         val (footForward, footUpRaw) = when {
-            movement == Movement.SingleCalf && poseIdx == 0 || movement in setOf(Movement.CalfRaise, Movement.SeatedCalf) -> {
+            movement == Movement.SingleCalf && poseIdx == 0 || movement in setOf(Movement.CalfRaise, Movement.SeatedCalf) && e.name != "Wall tibialis raise" -> {
                 val foot = calfFootRig(movement == Movement.SeatedCalf, p, poseSide)
                 val fwd = (foot.toe - foot.heel).unit()
                 fwd to fwd.cross(X).unit()
@@ -617,7 +626,7 @@ internal fun appendBlenderExerciseAthlete(
                 val yaw = poseSide * 0.35f
                 V3(sin(yaw), 0f, cos(yaw)) to Y
             }
-            movement == Movement.SupermanHold -> V3(0f, -0.52f, -0.85f).unit() to V3(0f, -0.85f, 0.52f).unit()
+            movement == Movement.SupermanHold || e.name == "Reverse snow angel" -> V3(0f, -0.52f, -0.85f).unit() to V3(0f, -0.85f, 0.52f).unit()
             plantedKneelingFoot -> {
                 // Rest on the tops of the shoes with the toes pointing back and slightly down.
                 // This leaves room for the skinned ankle above the floor.
@@ -674,8 +683,17 @@ internal fun appendBlenderExerciseAthlete(
                 val fwd = V3(0f, shin.z, -shin.y).unit()
                 fwd to (shin * -1f)
             }
+            e.name == "Single-leg Romanian deadlift" && poseIdx == 0 -> {
+                val shin = (authoredFoot - knTargetRaw).unit()
+                val lift = smoothStep((authoredFoot.y - .20f) / .45f)
+                val neutral = V3(0f, shin.z, -shin.y).unit()
+                val fwd = (Z * (1f - lift) + neutral * lift).unit()
+                val up = (Y * (1f - lift) - shin * lift).unit()
+                fwd to up
+            }
             movement == Movement.SingleCalf && poseIdx == 1 ||
-                movement == Movement.QuadStretch && poseIdx == 1 -> {
+                movement == Movement.QuadStretch && poseIdx == 1 ||
+                e.name == "Pistol squat" && poseIdx == 0 -> {
                 val shin = (authoredFoot - knTargetRaw).unit()
                 val neutralFwd = V3(0f, shin.z, -shin.y).unit()
                 val relax = 0.42f
@@ -955,9 +973,8 @@ internal fun appendBlenderExerciseAthlete(
             val shY = (restHead(3).y + restHead(4).y) * 0.5f
             val chestWeight = (if (b0 == 2) w0 else 0f) + (if (b1 == 2 && b1 != b0) (1f - w0) else 0f)
             if (chestWeight > 0f) {
-                val yFactor = smoothStep((ry - (shY - 0.14f)) / 0.15f)
-                val xFactor = smoothStep((abs(rx) - 0.042f) / 0.095f)
-                val lift = pose.shoulderLift * 0.92f * chestWeight * (1f - blend) * yFactor * xFactor
+                val roundedField = shrugShoulderLiftWeight(rx,ry,shY)
+                val lift = pose.shoulderLift * 0.42f * chestWeight * (1f - blend) * roundedField
                 if (lift > 1e-5f) {
                     sx[i] += torsoUp.x * lift
                     sy[i] += torsoUp.y * lift

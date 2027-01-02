@@ -17,6 +17,7 @@ private fun base(name:String,p:Float)=poseFor(DemoExercises.first{it.name==name}
 private fun BodyPose.withHands(h:List<V3>)=rig(hips,shoulders,h,feet,knees,elbows,right,shoulderLift)
 
 internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
+    additionalPose(e,p,cyclePhase)?.let { return it }
     val entry=expandedEntry(e.name)?:return null
     when(e.name) {
         "Band-assisted pull-up"->{
@@ -435,8 +436,259 @@ internal fun expandedPose(e:Exercise,p:Float,cyclePhase:Float?=null):BodyPose? {
             val hands=listOf(elbows[0]+V3(0f,-.06f+.21f*phaseR,.27f-.03f*phaseR),elbows[1]+V3(0f,-.06f+.21f*phaseL,.27f-.03f*phaseL))
             rig(h,c,hands,listOf(fL,fR),listOf(kL,kR),elbows)
         }
+        Movement.Cardio -> when (e.name) {
+            "Brisk walking", "Running", "Treadmill walking" -> {
+                // Reuse the validated alternating march gait so knee bend and ankle
+                // orientation stay anatomically coherent through both planted strides.
+                base("March in place",p)
+            }
+            "Stationary cycling" -> {
+                // The seated calf raise rig supplies a tested seated pelvis and
+                // flexed knee alignment; the bike prop communicates the machine.
+                base("Seated calf raise",p)
+            }
+            "Rowing machine" -> base("Seated calf raise",p)
+            "Elliptical trainer" -> {
+                base("March in place",p)
+            }
+            "Stair climber" -> base("March in place",p)
+            else -> null
+        }
+        Movement.YogaPose -> when (e.name) {
+            "Child's pose" -> {
+                val h=V3(0f,.32f,-.30f);val c=V3(0f,.31f,.16f)
+                rig(h,c,listOf(V3(-.24f,.10f,.71f),V3(.24f,.10f,.71f)),
+                    listOf(V3(-.15f,.08f,-.56f),V3(.15f,.08f,-.56f)),
+                    listOf(V3(-.15f,.18f,-.04f),V3(.15f,.18f,-.04f)),
+                    listOf(V3(-.24f,.19f,.39f),V3(.24f,.19f,.39f))).copy(head=V3(0f,.25f,.42f))
+            }
+            "Downward-facing dog" -> {
+                val h=V3(0f,.83f,-.12f);val c=V3(0f,.62f,.34f)
+                rig(h,c,listOf(V3(-.25f,.08f,.75f),V3(.25f,.08f,.75f)),
+                    listOf(V3(-.16f,.08f,-.54f),V3(.16f,.08f,-.54f)),
+                    listOf(V3(-.16f,.45f,-.36f),V3(.16f,.45f,-.36f)),
+                    listOf(V3(-.25f,.39f,.56f),V3(.25f,.39f,.56f)))
+            }
+            "Cobra pose", "Sphinx pose" -> {
+                val sphinx=e.name=="Sphinx pose"
+                val h=V3(0f,.15f,-.48f);val c=V3(0f,if(sphinx).39f else .48f,-.04f)
+                val hands=if(sphinx)listOf(V3(-.25f,.12f,.27f),V3(.25f,.12f,.27f)) else listOf(V3(-.24f,.08f,.24f),V3(.24f,.08f,.24f))
+                val elbows=if(sphinx)listOf(V3(-.26f,.12f,.06f),V3(.26f,.12f,.06f)) else listOf(V3(-.25f,.34f,.09f),V3(.25f,.34f,.09f))
+                rig(h,c,hands,listOf(V3(-.15f,.08f,-.88f),V3(.15f,.08f,-.88f)),
+                    listOf(V3(-.15f,.12f,-.69f),V3(.15f,.12f,-.69f)),elbows).copy(head=V3(0f,c.y+.12f,.18f))
+            }
+            "Warrior I", "Warrior II" -> {
+                val h=V3(0f,.87f,0f);val c=h+Y*.51f;val warriorTwo=e.name=="Warrior II"
+                val feet=listOf(V3(-.30f,.07f,-.18f),V3(.30f,.07f,.18f))
+                val knees=listOf(V3(-.29f,.50f,-.12f),V3(.26f,.48f,.27f))
+                val hands=if(warriorTwo)listOf(V3(-.72f,1.39f,.02f),V3(.72f,1.39f,.02f)) else listOf(V3(-.36f,1.93f,.04f),V3(.36f,1.93f,.04f))
+                val elbows=if(warriorTwo)listOf(V3(-.50f,1.39f,.02f),V3(.50f,1.39f,.02f)) else listOf(V3(-.26f,1.70f,.04f),V3(.26f,1.70f,.04f))
+                rig(h,c,hands,feet,knees,elbows)
+            }
+            "Triangle pose" -> {
+                val h=V3(-.08f,.87f,0f);val c=V3(.16f,1.32f,.01f)
+                val hands=listOf(V3(-.61f,1.54f,.02f),V3(.63f,1.54f,.02f))
+                rig(h,c,hands,listOf(V3(-.30f,.07f,-.18f),V3(.30f,.07f,.18f)),
+                    listOf(V3(-.29f,.48f,-.12f),V3(.29f,.48f,.13f)),
+                    listOf(V3(-.49f,1.37f,.01f),V3(.49f,1.47f,.01f)))
+            }
+            "Tree pose" -> {
+                val h=V3(0f,.94f,0f);val c=h+Y*.51f
+                rig(h,c,listOf(V3(-.11f,1.28f,.25f),V3(.11f,1.28f,.25f)),
+                    listOf(V3(-.15f,.07f,.04f),V3(-.45f,.53f,.04f)),
+                    listOf(V3(-.15f,.51f,.05f),V3(-.34f,.74f,.04f)),
+                    listOf(V3(-.24f,1.16f,.25f),V3(.24f,1.16f,.25f)))
+            }
+            "Seated forward fold" -> {
+                val h=V3(0f,.36f,-.16f);val c=V3(0f,.58f,.30f)
+                rig(h,c,listOf(V3(-.16f,.34f,.61f),V3(.16f,.34f,.61f)),
+                    listOf(V3(-.15f,.30f,.69f),V3(.15f,.30f,.69f)),
+                    listOf(V3(-.15f,.31f,.27f),V3(.15f,.31f,.27f)),
+                    listOf(V3(-.30f,.43f,.46f),V3(.30f,.43f,.46f)))
+            }
+            else -> null
+        }
+        Movement.Pilates -> when (e.name) {
+            "Pilates hundred" -> {
+                val a=2f*PI.toFloat()*p;val h=V3(0f,.16f,-.05f);val c=V3(0f,.29f,.44f)
+                val knees=listOf(V3(-.15f,.47f,.19f),V3(.15f,.47f,.19f))
+                val feet=listOf(V3(-.15f,.32f,.51f),V3(.15f,.32f,.51f))
+                val hands=listOf(V3(-.25f,.12f,.11f+.05f*sin(a)),V3(.25f,.12f,.11f-.05f*sin(a)))
+                rig(h,c,hands,feet,knees,listOf(V3(-.29f,.20f,.23f),V3(.29f,.20f,.23f))).copy(head=V3(0f,.24f,.66f))
+            }
+            "Pilates roll-up" -> {
+                val a=.04f+1.48f*p;val h=V3(0f,.16f,-.05f);val axis=V3(0f,sin(a),cos(a));val c=h+axis*.51f
+                val knees=listOf(V3(-.15f,.47f,-.42f),V3(.15f,.47f,-.42f));val feet=listOf(V3(-.15f,.07f,-.66f),V3(.15f,.07f,-.66f))
+                val hands=listOf(c+axis*.17f-X*.08f,c+axis*.17f+X*.08f)
+                rig(h,c,hands,feet,knees,listOf(c-X*.25f-axis*.05f,c+X*.25f-axis*.05f)).copy(head=c+axis*.24f)
+            }
+            "Pilates single-leg stretch" -> {
+                val a=2f*PI.toFloat()*p;val h=V3(0f,.16f,-.05f);val c=V3(0f,.27f,.43f)
+                val bendL=.36f+.46f*((1f+sin(a))*.5f);val bendR=.36f+.46f*((1f-sin(a))*.5f)
+                val knees=listOf(h+V3(-.15f,.45f*sin(bendL),-.45f*cos(bendL)),h+V3(.15f,.45f*sin(bendR),-.45f*cos(bendR)))
+                val feet=knees.mapIndexed{i,k->k+V3(0f,.449f*sin(if(i==0)bendL*.72f else bendR*.72f),-.449f*cos(if(i==0)bendL*.72f else bendR*.72f))}
+                val hands=knees.mapIndexed{i,k->k+V3(if(i==0).08f else -.08f,.04f,.04f)}
+                rig(h,c,hands,feet,knees,listOf(V3(-.30f,.22f,.45f),V3(.30f,.22f,.45f))).copy(head=V3(0f,.22f,.67f))
+            }
+            "Side-lying leg lift" -> {
+                val lift=.18f*sin(PI.toFloat()*p).coerceAtLeast(0f)
+                val h=V3(0f,.38f,-.08f);val c=V3(.51f,.38f,-.08f);val right=Z
+                val feet=listOf(V3(.89f,.36f,-.22f),V3(.89f,.36f,.12f+lift))
+                val knees=listOf(V3(.45f,.37f,-.21f),V3(.45f,.37f,.11f+lift*.5f))
+                rig(h,c,listOf(V3(.24f,.08f,-.08f),V3(.28f,.36f,.18f)),feet,knees,
+                    listOf(V3(.24f,.22f,-.20f),V3(.27f,.36f,.23f)),right)
+            }
+            "Pilates swimming" -> {
+                val a=2f*PI.toFloat()*p;val h=V3(0f,.15f,-.44f);val c=V3(0f,.28f,.03f)
+                val left=sin(a);val rightPhase=-left
+                val feet=listOf(V3(-.15f,.08f+.08f*max(left,0f),-.88f),V3(.15f,.08f+.08f*max(rightPhase,0f),-.88f))
+                val knees=listOf(V3(-.15f,.14f+.04f*max(left,0f),-.66f),V3(.15f,.14f+.04f*max(rightPhase,0f),-.66f))
+                val elbows=listOf(V3(-.40f,.35f+.14f*rightPhase,.24f),V3(.40f,.35f+.14f*left,.24f))
+                val hands=listOf(V3(-.52f,.36f+.17f*rightPhase,.48f),V3(.52f,.36f+.17f*left,.48f))
+                rig(h,c,hands,feet,knees,elbows)
+            }
+            else -> null
+        }
         else->null
     }
+}
+
+/** Variation-specific paths use the existing joint-length constrained rig. */
+private fun additionalPose(e: Exercise, p: Float, phase: Float?): BodyPose? {
+    when (e.name) {
+        "Archer push-up" -> {
+            val b=base("Push-up",p*.65f)
+            return rig(b.hips+X*(-.04f*p),b.shoulders+X*(-.04f*p),
+                listOf(V3(-.42f,.07f,.64f),V3(.42f+.25f*p,.07f,.64f)),b.feet,b.knees,
+                listOf(b.shoulders+V3(-.39f+.07f*p,-.06f-.04f*p,-.14f-.03f*p),
+                    b.shoulders+V3(.39f+.16f*p,-.06f-.14f*p,-.14f+.14f*p)))
+        }
+        "Pseudo planche push-up" -> {
+            val b=base("Push-up",p); val lean=Z*(.06f+.035f*p)
+            return rig(b.hips+lean,b.shoulders+lean,listOf(V3(-.26f,.07f,.35f),V3(.26f,.07f,.35f)),
+                b.feet,b.knees,listOf(b.shoulders+V3(-.28f,-.12f,-.20f),b.shoulders+V3(.28f,-.12f,-.20f)))
+        }
+        "Pistol squat" -> {
+            val b=base("Bodyweight squat",p)
+            val shift=X*.15f
+            val h=b.hips+shift; val c=b.shoulders+shift
+            val freeKnee=h+V3(-.15f,.02f,.4495f)
+            return rig(h,c,listOf(c+V3(-.25f,-.12f,.50f),c+V3(.25f,-.12f,.50f)),
+                listOf(freeKnee+V3(0f,-.04f,.4482f),V3(.15f,.07f,.04f)),
+                listOf(freeKnee,b.knees[1]+shift))
+        }
+        "Tuck front lever hold" -> {
+            val h=V3(0f,1.55f,-.51f); val c=h+Z*.51f
+            val knees=listOf(V3(-.15f,1.34f,-.13f),V3(.15f,1.34f,-.13f))
+            return rig(h,c,listOf(V3(-.25f,2.13f,0f),V3(.25f,2.13f,0f)),
+                knees.map{it+V3(0f,-.29f,-.34f)},knees)
+        }
+        "Wide-grip push-up" -> {
+            val b=base("Push-up",p)
+            return rig(b.hips,b.shoulders,listOf(V3(-.40f,.07f,.64f),V3(.40f,.07f,.64f)),b.feet,b.knees,
+                listOf(b.shoulders+V3(-.39f,-.06f,-.14f),b.shoulders+V3(.39f,-.06f,-.14f)))
+        }
+        "Tempo push-up","Pause push-up" -> return base("Push-up",p)
+        "Prone Y raise","Prone T raise","Prone W raise","Reverse snow angel" -> {
+            val b=base("Superman hold",0f)
+            val angle=when(e.name) {
+                "Prone Y raise" -> .70f
+                "Prone T raise" -> PI.toFloat()/2
+                "Prone W raise" -> 1.85f
+                else -> PI.toFloat()*(1-p)
+            }
+            val lift=if(e.name=="Reverse snow angel") .12f else -.10f+.32f*p
+            val elbows=(0..1).map { i ->
+                val side=if(i==0)-1f else 1f
+                val a=if(e.name=="Prone W raise") 1.85f else angle
+                b.shoulder(i)+V3(side*sin(a),lift,cos(a)).unit()*.30f
+            }
+            val hands=(0..1).map { i ->
+                val side=if(i==0)-1f else 1f
+                val a=if(e.name=="Prone W raise") .35f else angle
+                val bent=a+if(e.name=="Prone W raise") 0f else side*.18f
+                elbows[i]+V3(side*sin(bent),lift,cos(bent)).unit()*.29f
+            }
+            return b.copy(elbows=elbows,hands=hands)
+        }
+        "Frog pump" -> {
+            val b=base("Glute bridge",p)
+            return rig(b.hips,b.shoulders,b.hands,listOf(V3(-.07f,.07f,-.58f),V3(.07f,.07f,-.58f)),
+                b.knees.mapIndexed { i, knee -> knee+X*(if(i==0)-.14f else .14f) },b.elbows)
+        }
+        "Glute bridge march" -> {
+            val b=base("Glute bridge",1f)
+            val knee=b.knees[0]+Y*(.10f*p)
+            return rig(b.hips,b.shoulders,b.hands,listOf(b.feet[0]+Y*(.20f*p),b.feet[1]),
+                listOf(knee,b.knees[1]),b.elbows)
+        }
+        "Squat pulse","Band squat" -> return base("Bodyweight squat",p)
+        "Jump squat" -> {
+            val t=phase ?: 0f
+            val air=if(t in .34f.. .66f) sin(PI.toFloat()*(t-.34f)/.32f)*.16f else 0f
+            val b=base("Bodyweight squat",p)
+            val d=Y*air
+            return b.copy(hips=b.hips+d,shoulders=b.shoulders+d,head=b.head+d,
+                elbows=b.elbows.map{it+d},hands=b.hands.map{it+d},knees=b.knees.map{it+d},feet=b.feet.map{it+d})
+        }
+        "Cossack squat" -> {
+            val h=V3(-.20f*p,.83f-.162f*p,0f)
+            val c=h+V3(0f,cos(.25f*p),sin(.25f*p))*.51f
+            val knees=listOf(V3(-.35f,.45f,.20f)*(1-p)+V3(-.52f,.50f,.34f)*p,
+                V3(.35f,.45f,.20f)*(1-p)+V3(.50f,.42f,.10f)*p)
+            return rig(h,c,listOf(c+V3(-.13f,-.12f,.34f),c+V3(.13f,-.12f,.34f)),
+                listOf(V3(-.62f,.07f,.04f),V3(.62f,.07f,.04f)),knees)
+        }
+        "Single-leg Romanian deadlift" -> {
+            val b=base("Romanian deadlift",p)
+            val root=b.hips-X*.15f
+            val bend=.275f*(1f-p)+.025f*p
+            val floorAngle=acos(((root.y-.075f)/(.90f*cos(bend))).coerceIn(-1f,1f))
+            val mean=max(-.045f+1.10f*p,floorAngle)
+            fun legDirection(a:Float)=V3(0f,-cos(a),-sin(a))
+            val knee=root+legDirection(mean-bend)*.45f
+            val foot=knee+legDirection(mean+bend)*.45f
+            return b.copy(knees=listOf(knee,b.knees[1]),feet=listOf(foot,b.feet[1]))
+        }
+        "Wall tibialis raise" -> {
+            val h=V3(0f,.88f,-.12f)
+            val c=h+V3(0f,.50f,-.10f).unit()*.51f
+            val hands=listOf(-1f,1f).map { side -> c+V3(side*.27f,-.56f,.02f) }
+            return rig(h,c,hands,listOf(V3(-.16f,.07f,.20f),V3(.16f,.07f,.20f)))
+                .copy(footPitch=listOf(-.55f*p,-.55f*p))
+        }
+        "Plank reach" -> {
+            val b=base("Plank",0f)
+            return rig(b.hips,b.shoulders,listOf(b.hands[0]+V3(0f,.42f*p,.18f*p),b.hands[1]),b.feet,b.knees,b.elbows)
+        }
+        "Side plank hip dips" -> {
+            val b=base("Side plank",0f); val d=Y*(-.12f*p)
+            val hips=b.shoulders+(b.hips-b.shoulders+d).unit()*.51f
+            val feet=(0..1).map { i ->
+                val root=hips+b.right*(if(i==0)-.15f else .15f)
+                val delta=b.feet[i]-root
+                root+delta.unit()*min(delta.length(),.8999f)
+            }
+            val knees=(0..1).map { i ->
+                val root=hips+b.right*(if(i==0)-.15f else .15f)
+                joint(root,feet[i],.45f,.45f,(feet[i]-root).cross(b.right).unit())
+            }
+            return b.copy(hips=hips,knees=knees,feet=feet)
+        }
+        "Band face pull" -> return base("Cable face pull",p)
+        "Band lateral raise" -> return base("Dumbbell lateral raise",p)
+        "Kettlebell goblet squat" -> return base("Goblet squat",p)
+        "High-to-low cable fly" -> {
+            val b=base("Cable chest fly",p)
+            val d=Y*(-.16f*p)
+            return rig(b.hips,b.shoulders,b.hands.map{it+d},b.feet,b.knees,b.elbows)
+        }
+        "Single-leg leg press" -> {
+            val b=base("Horizontal leg press",p); val start=base("Horizontal leg press",0f)
+            return rig(b.hips,b.shoulders,b.hands,listOf(b.feet[0],start.feet[1]),listOf(b.knees[0],start.knees[1]),b.elbows)
+        }
+    }
+    return null
 }
 internal fun demoPosition(e:Exercise,phase:Float):Float=exerciseSample(e,phase).position
 internal fun demoPhase(e:Exercise,p:Float):Float {

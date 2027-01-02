@@ -7,6 +7,7 @@
         <exclude domain="file" path="osmdroid/" />
         <exclude domain="file" path="tamo_shares/" />
         <exclude domain="file" path="progress_photos/" />
+        <exclude domain="file" path="form-videos/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="training-state-v1.txt" />
@@ -15,5 +16,6 @@
         <exclude domain="file" path="osmdroid/" />
         <exclude domain="file" path="tamo_shares/" />
         <exclude domain="file" path="progress_photos/" />
+        <exclude domain="file" path="form-videos/" />
     </device-transfer>
 </data-extraction-rules>

@@ -18,7 +18,7 @@ class IndustrialAthleteTest {
         for(type in CharacterType.entries) {
             val mesh=faces(type)
             assertTrue(mesh.any{it.technical})
-            assertTrue(mesh.filterNot{it.technical}.all{f->f.vertices.size==3&&f.normals!!.all{it==f.normals.first()}})
+            assertTrue(mesh.filterNot{it.technical}.all{f->val n=f.normals; f.vertices.size==3 && n!=null && n.all{it==n.first()}})
             assertTrue(mesh.filter{it.technical}.all{it.attachment in 0..11})
             val head=mesh.filter{it.attachment==0&&it.group==0}.flatMap{it.vertices}
             assertTrue(head.maxOf{it.x}-head.minOf{it.x}<.24f,"Reference head must keep adult proportions")

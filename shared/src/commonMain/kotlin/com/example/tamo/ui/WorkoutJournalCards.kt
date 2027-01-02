@@ -119,7 +119,7 @@ private fun muscleToRegionList(m: Muscle): List<FlexMuscleRegion> = when (m) {
     Muscle.Quads -> listOf(FlexMuscleRegion.Quadriceps)
     Muscle.Hamstrings -> listOf(FlexMuscleRegion.Hamstrings)
     Muscle.Glutes, Muscle.HipFlexors, Muscle.Adductors -> listOf(FlexMuscleRegion.Glutes)
-    Muscle.Gastrocnemius, Muscle.Soleus -> listOf(FlexMuscleRegion.Calves)
+    Muscle.Gastrocnemius, Muscle.Soleus, Muscle.TibialisAnterior -> listOf(FlexMuscleRegion.Calves)
 }
 
 fun PrototypeState.computeWorkoutJournalSummary(workout: SavedWorkout): WorkoutJournalSummary {

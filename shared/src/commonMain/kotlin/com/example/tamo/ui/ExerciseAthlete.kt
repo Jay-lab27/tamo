@@ -355,6 +355,7 @@ internal fun buildRoundedExerciseAthlete(b:MeshBuilder,e:Exercise,pose:BodyPose,
             r.zone==0&&r.fraction<.12f->if(v.dot(front)<-.1f)Muscle.Glutes else null
             r.zone==0&&r.fraction<.90f->when{v.dot(thighLateral)*side<-.65f&&r.fraction<.78f->Muscle.Adductors;v.dot(thighFront)>.05f->Muscle.Quads;else->Muscle.Hamstrings}
             r.zone==2&&v.dot(limbAnterior((pose.feet[i]-pose.knees[i]).unit(),axis,front))<-.1f->if(r.fraction<.55f)Muscle.Gastrocnemius else if(r.fraction<.90f)Muscle.Soleus else null
+            r.zone==2&&r.fraction in .10f.. .79f&&v.dot(limbAnterior((pose.feet[i]-pose.knees[i]).unit(),axis,front))>.1f->Muscle.TibialisAnterior
             else->null
         }},{r,m->target(m,if(wardrobe.legCoverage>=.99f || r.zone==0&&r.fraction<wardrobe.legCoverage)wardrobe.bottom else if(r.zone==1)lerp(skin,Color.Black,.16f) else skin)},blendMaterials=highlight)
         if(wardrobe.skinning)for(j in start until b.faces.size) {val f=b.faces[j];val bone=if(f.vertices.sumOf{it.y.toDouble()}/f.vertices.size>pose.knees[i].y+.015f)4+i else 8+i;b.faces[j]=f.copy(attachment=bone)}

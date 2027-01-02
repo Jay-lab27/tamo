@@ -970,6 +970,7 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
 
             if(entry.kind=="Workout") {
                 if (saved != null) {
+                    SavedFormReview(s, saved)
                     val journalSummary = remember(saved, s.savedWorkouts.size, wUnit) { s.computeWorkoutJournalSummary(saved) }
                     val photoLabels = s.workoutPhotoMap[saved.id].orEmpty()
                     LaunchedEffect(photoLabels) {
@@ -1215,7 +1216,11 @@ fun AnalyticsPage(screen: Screen,s: PrototypeState,n: Navigator) {
                 }
             }
             if(saved!=null||s.savedActivities.any{it.id==entry.id})Secondary("Edit session details"){n.go(Route.SessionEdit,entry.id)}
-            TextButton(onClick={n.confirm("Delete this session?","This removes it from the locally saved history.","Delete"){s.unlinkPlan(entry.id);s.sessions.remove(entry);if(saved!=null){s.savedWorkouts.remove(saved);s.workoutPhotoMap.remove(saved.id)};s.savedActivities.removeAll{it.id==entry.id};s.activityHikeMeta.remove(entry.id);n.back();n.notify("Session deleted")}},modifier=Modifier.heightIn(min=48.dp)){Text("Delete session", color = MaterialTheme.colorScheme.error)}
+            TextButton(onClick={n.confirm("Delete this session?","This removes it from the locally saved history.","Delete"){
+                s.unlinkPlan(entry.id);s.sessions.remove(entry)
+                if(saved!=null){saved.formReports.mapNotNull{it.videoId}.forEach(::deleteFormVideo);s.savedWorkouts.remove(saved);s.workoutPhotoMap.remove(saved.id)}
+                s.savedActivities.removeAll{it.id==entry.id};s.activityHikeMeta.remove(entry.id);n.back();n.notify("Session deleted")
+            }},modifier=Modifier.heightIn(min=48.dp)){Text("Delete session", color = MaterialTheme.colorScheme.error)}
         }
         else->Unit
     }

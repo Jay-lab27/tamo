@@ -30,10 +30,12 @@ internal actual fun rememberDeviceDataCleaner(): DeviceDataCleaner {
                     File(context.filesDir, "training-state-v1.txt.bak"),
                     File(context.filesDir, "training-state-v1.txt.new"),
                     File(context.filesDir, "progress_photos"),
+                    File(context.filesDir, "form-videos"),
                     File(context.filesDir, "osmdroid"),
                     File(context.filesDir, "models"),
                     File(context.filesDir, "tamo_shares"),
                     File(context.cacheDir, "share-cards"),
+                    File(context.cacheDir, "form-videos"),
                     File(context.cacheDir, "osmdroid")
                 ).forEach { target ->
                     runCatching {

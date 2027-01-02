@@ -98,7 +98,7 @@ internal fun PrototypeState.homeWorkout(today: String = localDay()): HomeWorkout
 
 internal fun PrototypeState.canStartHomeWorkout(routine: Routine): Boolean = routine.exercises.isNotEmpty() &&
     routine.exercises.all { name ->
-        exercises.firstOrNull { it.name == name }?.matches(trainingMode, homeGear, gymGear.toSet()) == true
+        exercises.firstOrNull { it.name == name }?.matches(trainingMode, homeGear, trainingEquipment()) == true
     }
 
 internal fun PrototypeState.beginHomeWorkout(workout: HomeWorkout): Boolean {
@@ -110,7 +110,7 @@ internal fun PrototypeState.beginHomeWorkout(workout: HomeWorkout): Boolean {
         val template = routineForWorkout(recorded.title) ?: workout.routine
         startWorkout(template, sessionExercises = workout.routine.exercises)
         repeatWorkoutId = recorded.id
-        val prep = exercises.filter { it.purpose() != ExercisePurpose.Strength }.map { it.name }.toSet()
+        val prep = exercises.filter { it.purpose() == ExercisePurpose.WarmUp || it.purpose() == ExercisePurpose.Cooldown }.map { it.name }.toSet()
         preparationExercises.addAll(workoutExercises.filter { it in prep })
         workoutExercises.forEach { rows(it) }
     }

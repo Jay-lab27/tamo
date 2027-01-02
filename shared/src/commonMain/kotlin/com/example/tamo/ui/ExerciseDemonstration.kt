@@ -53,6 +53,29 @@ internal class Face(var vertices: List<V3>,var color: Color,var muscle: Muscle? 
     fun copy(vertices: List<V3> = this.vertices, color: Color = this.color, muscle: Muscle? = this.muscle, normals: List<V3>? = this.normals, vertexColors: List<Color>? = this.vertexColors, attachment: Int = this.attachment, group: Int = this.group, technical: Boolean = this.technical): Face {
         return Face(vertices, color, muscle, normals, vertexColors, attachment, group, technical)
     }
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Face) return false
+        return vertices == other.vertices &&
+            color == other.color &&
+            muscle == other.muscle &&
+            normals == other.normals &&
+            vertexColors == other.vertexColors &&
+            attachment == other.attachment &&
+            group == other.group &&
+            technical == other.technical
+    }
+    override fun hashCode(): Int {
+        var result = vertices.hashCode()
+        result = 31 * result + color.hashCode()
+        result = 31 * result + (muscle?.hashCode() ?: 0)
+        result = 31 * result + (normals?.hashCode() ?: 0)
+        result = 31 * result + (vertexColors?.hashCode() ?: 0)
+        result = 31 * result + attachment
+        result = 31 * result + group
+        result = 31 * result + technical.hashCode()
+        return result
+    }
 }
 internal fun polygonNormal(vertices:List<V3>):V3 {
     for(i in 1 until vertices.lastIndex) {
@@ -99,6 +122,9 @@ internal fun joint(a: V3,b: V3,l1: Float,l2: Float,bend: V3): V3 {
     return a+axis*along+side*sqrt((l1*l1-along*along).coerceAtLeast(0f))
 }
 internal fun poseFor(e: Exercise,p: Float,cyclePhase:Float?=null): BodyPose {
+    if (!e.custom) TrainingVariationCatalog.find(e.name)?.let { v ->
+        return poseFor(DemoExercises.first { it.name == v.base }, p)
+    }
     expandedPose(e,p,cyclePhase)?.let{return it}
     val m=requireNotNull(guideFor(e.name)){"No authored demonstration: ${e.name}"}.movement
     var hips=V3(0f,.94f,0f);var shoulders=V3(0f,1.45f,0f);var head=V3(0f,1.7f,0f)
@@ -575,14 +601,14 @@ internal fun poseFor(e: Exercise,p: Float,cyclePhase:Float?=null): BodyPose {
         }
         Movement.ShoulderPress -> {
             if(e.equipment=="Barbell") {
-                val barZ=.22f*(1f-smoothStep(((p-.58f)/.42f).coerceIn(0f,1f)))
-                hands=listOf(V3(-.30f,1.28f+.755f*p,barZ),V3(.30f,1.28f+.755f*p,barZ))
+                val barZ=.210f*(1f-smoothStep(((p-.48f)/.52f).coerceIn(0f,1f)))
+                hands=listOf(-1f,1f).map{side->shoulders+V3(side*.30f,.06f+.525f*p,barZ)}
+                fixedElbows=listOf(-1f,1f).map{side->shoulders+V3(side*(.31f-.02f*p),-.18f+.46f*p,.265f*(1f-p))}
             }
             else {
-                // Smooth scapular-plane press arc: forearms start dead-vertical under shoulder-height dumbbells
-                // and converge monotonically overhead with zero inward/outward forearm reversal or wiggle.
-                hands=listOf(-1f,1f).map{side->shoulders+V3(side*(.40f-.12f*p),.12f+.455f*p,.14f*(1f-p))}
-                fixedElbows=listOf(-1f,1f).map{side->shoulders+V3(side*.48f,-.17f+.45f*p,.17f*(1f-p))}
+                // Smooth scapular-plane press arc: elbows glide cleanly underneath wrists with forearms vertical.
+                hands=listOf(-1f,1f).map{side->shoulders+V3(side*(.39f-.12f*p),.12f+.455f*p,.13f*(1f-p))}
+                fixedElbows=listOf(-1f,1f).map{side->shoulders+V3(side*(.41f-.12f*p),-.17f+.45f*p,.16f*(1f-p))}
             }
         }
         Movement.CableCrunch -> {
@@ -637,9 +663,10 @@ internal fun poseFor(e: Exercise,p: Float,cyclePhase:Float?=null): BodyPose {
 }
 private operator fun V3.unaryMinus()=this*(-1f)
 private fun bodyFront(e: Exercise,pose: BodyPose): V3 {
+    val baseName=TrainingVariationCatalog.find(e.name)?.base ?: e.name
     val front=pose.right.cross((pose.shoulders-pose.hips).unit()).unit()
     val m=guideFor(e.name)?.movement
-    return if(m in listOf(Movement.Bench,Movement.Bridge,Movement.LyingExtension,Movement.Crunch,Movement.ReverseCrunch,Movement.DeadBug,Movement.HollowHold,Movement.SlidingCurl,Movement.FloorPress,Movement.HamstringStretch,Movement.BicycleCrunch,Movement.SitUp,Movement.FlutterKicks)||(m==Movement.LegRaise&&e.equipment=="Bodyweight")||(e.name in setOf("Dumbbell chest fly","Incline dumbbell chest fly","Single-leg glute bridge"))||e.name=="Inverted row")-front else front
+    return if(m in listOf(Movement.Bench,Movement.Bridge,Movement.LyingExtension,Movement.Crunch,Movement.ReverseCrunch,Movement.DeadBug,Movement.HollowHold,Movement.SlidingCurl,Movement.FloorPress,Movement.HamstringStretch,Movement.BicycleCrunch,Movement.SitUp,Movement.FlutterKicks)||(m==Movement.LegRaise&&e.equipment=="Bodyweight")||(baseName in setOf("Dumbbell chest fly","Incline dumbbell chest fly","Single-leg glute bridge"))||baseName=="Inverted row")-front else front
 }
 internal fun anatomicalFront(e: Exercise,p: Float)=bodyFront(e,poseFor(e,p))
 /** Follow flexion around the body's lateral axis, including hip flexion past
@@ -718,7 +745,7 @@ internal class MeshBuilder(var right:V3=X,var economical:Boolean=false) {
     
     fun getFace(vertices: List<V3>, color: Color, muscle: Muscle? = null, normals: List<V3>? = null, vertexColors: List<Color>? = null, attachment: Int = -1, group: Int = 0, technical: Boolean = false): Face {
         if (pool.isNotEmpty()) {
-            return pool.removeLast().update(vertices, color, muscle, normals, vertexColors, attachment, group, technical)
+            return pool.removeAt(pool.lastIndex).update(vertices, color, muscle, normals, vertexColors, attachment, group, technical)
         }
         return Face(vertices, color, muscle, normals, vertexColors, attachment, group, technical)
     }
@@ -815,14 +842,58 @@ internal class MeshBuilder(var right:V3=X,var economical:Boolean=false) {
         quad(b-across-normal,b+across-normal,b+across+normal,b-across+normal,color)
     }
 }
-internal fun buildModel(e: Exercise,p: Float,highlight: Boolean,anatomyOnly: Boolean=false,cyclePhase:Float?=null,mirrored:Boolean=false,economical:Boolean=false,athlete:ExerciseAthleteVariant=ExerciseAthleteVariant.Female,athleteBlend:Float=if(athlete==ExerciseAthleteVariant.Male)1f else 0f, b: MeshBuilder = MeshBuilder()): List<Face> {
-    val pose=if(anatomyOnly)BodyPose(V3(0f,.94f,0f),V3(0f,1.45f,0f),V3(0f,1.69f,0f),listOf(V3(-.28f,1.17f,.01f),V3(.28f,1.17f,.01f)),listOf(V3(-.33f,.94f,.05f),V3(.33f,.94f,.05f)),listOf(V3(-.16f,.51f,.04f),V3(.16f,.51f,.04f)),listOf(V3(-.18f,.07f,.04f),V3(.18f,.07f,.04f))) else poseFor(e,p,cyclePhase)
+internal fun buildModel(requested: Exercise,p: Float,highlight: Boolean,anatomyOnly: Boolean=false,cyclePhase:Float?=null,mirrored:Boolean=false,economical:Boolean=false,athlete:ExerciseAthleteVariant=ExerciseAthleteVariant.Female,athleteBlend:Float=if(athlete==ExerciseAthleteVariant.Male)1f else 0f, b: MeshBuilder = MeshBuilder()): List<Face> {
+    val e = if (requested.custom) requested else TrainingVariationCatalog.find(requested.name)?.let { v ->
+        DemoExercises.first { it.name == v.base }
+    } ?: requested
+    val pose=if(anatomyOnly)BodyPose(V3(0f,.94f,0f),V3(0f,1.45f,0f),V3(0f,1.69f,0f),listOf(V3(-.28f,1.17f,.01f),V3(.28f,1.17f,.01f)),listOf(V3(-.33f,.94f,.05f),V3(.33f,.94f,.05f)),listOf(V3(-.16f,.51f,.04f),V3(.16f,.51f,.04f)),listOf(V3(-.18f,.07f,.04f),V3(.18f,.07f,.04f))) else poseFor(requested,p,cyclePhase)
     b.clear(pose.right, economical)
     val dark=Color(0xFF53535B);val gear=Color(0xFF8E8E93)
     val axis=(pose.shoulders-pose.hips).unit();val normal=if(anatomyOnly)Z else bodyFront(e,pose)
     buildRoundedExerciseAthlete(b,e,pose,p,axis,normal,highlight,athlete,athleteBlend,anatomyOnly=anatomyOnly)
     if(anatomyOnly)return if(mirrored)reflectedExerciseFaces(b.faces) else b.faces
     val movement=guideFor(e.name)?.movement
+    when (e.name) {
+        "Treadmill walking" -> {
+            b.box(V3(0f,.035f,0f),V3(.43f,.035f,.72f),dark)
+            for (x in listOf(-.37f,.37f)) {
+                b.tube(V3(x,.07f,-.60f),V3(x,.07f,.50f),.025f,.025f,gear)
+                b.tube(V3(x,.07f,.48f),V3(x,.92f,.65f),.028f,.028f,gear)
+            }
+            b.box(V3(0f,.94f,.65f),V3(.43f,.045f,.06f),dark)
+        }
+        "Stationary cycling" -> {
+            b.tube(V3(-.16f,.35f,.22f),V3(.16f,.35f,.22f),.175f,.175f,dark)
+            b.tube(V3(0f,.35f,.22f),V3(0f,.70f,.02f),.035f,.035f,gear)
+            b.tube(V3(0f,.35f,.22f),V3(0f,.91f,.40f),.035f,.035f,gear)
+            b.tube(V3(-.20f,.69f,.02f),V3(.20f,.69f,.02f),.055f,.055f,dark)
+            b.tube(V3(-.30f,1.12f,.48f),V3(.30f,1.12f,.48f),.025f,.025f,gear)
+        }
+        "Rowing machine" -> {
+            b.box(V3(0f,.055f,.10f),V3(.22f,.045f,.76f),dark)
+            b.tube(V3(-.20f,.10f,.78f),V3(.20f,.10f,.78f),.03f,.03f,gear)
+            b.box(V3(0f,.18f,.60f),V3(.25f,.055f,.14f),dark)
+            b.tube(V3(-.18f,.22f,.58f),V3(.18f,.22f,.58f),.025f,.025f,gear)
+        }
+        "Elliptical trainer" -> {
+            for (x in listOf(-.18f,.18f)) {
+                b.box(V3(x,.12f,.04f),V3(.12f,.035f,.34f),dark)
+                b.tube(V3(x,.06f,-.34f),V3(x,.72f,-.05f),.025f,.025f,gear)
+                b.tube(V3(x,.06f,.40f),V3(x,.72f,.12f),.025f,.025f,gear)
+                b.tube(V3(x,.72f,-.05f),V3(x,.72f,.12f),.026f,.026f,dark)
+            }
+            b.tube(V3(-.36f,.68f,.16f),V3(.36f,.68f,.16f),.025f,.025f,gear)
+        }
+        "Stair climbing machine" -> {
+            b.box(V3(0f,.055f,.02f),V3(.38f,.055f,.50f),dark)
+            for (x in listOf(-.31f,.31f)) {
+                b.tube(V3(x,.10f,-.25f),V3(x,.10f,.35f),.025f,.025f,gear)
+                b.tube(V3(x,.10f,.35f),V3(x,1.30f,.48f),.028f,.028f,gear)
+            }
+            b.tube(V3(-.31f,1.30f,.48f),V3(.31f,1.30f,.48f),.03f,.03f,dark)
+        }
+        else -> Unit
+    }
     if(movement==Movement.Bench||movement==Movement.LyingExtension||e.name in setOf("Dumbbell chest fly","Incline dumbbell chest fly")){
         // Match the pad to the measured back plane, including the head support.
         val inclineBench=e.name.startsWith("Incline")
@@ -898,6 +969,10 @@ internal fun buildModel(e: Exercise,p: Float,highlight: Boolean,anatomyOnly: Boo
     }
     if(e.name=="Decline push-up")b.box(V3(0f,.19f,-.94f),V3(.40f,.19f,.22f),dark)
     if (movement == Movement.WallSit) b.box(V3(0f,.85f,-.39f),V3(.65f,.85f,.025f),gear)
+    if (e.name == "Wall tibialis raise") {
+        for (x in listOf(-.60f,.60f)) b.box(V3(x,1f,-.37f),V3(.025f,1f,.025f),gear)
+        for (y in listOf(.025f,1.975f)) b.box(V3(0f,y,-.37f),V3(.60f,.025f,.025f),gear)
+    }
     if (movement == Movement.WallSlide) b.box(V3(0f,1.11f,-.16f),V3(.72f,1.11f,.025f),gear)
     if(movement==Movement.ChestStretch){b.box(V3(-.61f,1.0f,0f),V3(.035f,1f,.10f),gear);b.box(V3(0f,2.0f,0f),V3(.65f,.035f,.10f),gear)}
     if(movement==Movement.SlidingCurl)pose.feet.forEach{b.box(it+V3(0f,-.055f,0f),V3(.09f,.015f,.14f),gear)}
@@ -1276,6 +1351,9 @@ private val UpdatedExerciseFraming = setOf(
     "Concentration curl","Standing calf raise","Reverse lunge","Bodyweight split squat","Cable crunch","Jump rope"
 )
 internal fun modelBounds(e:Exercise,atlas:Boolean=false):ModelBounds {
+    if (!e.custom && !atlas) TrainingVariationCatalog.find(e.name)?.let { v ->
+        return modelBounds(DemoExercises.first { it.name == v.base })
+    }
     if (!atlas && !e.custom && e.name !in UpdatedExerciseFraming) BakedExerciseBounds.forExercise(e.name)?.let { return it }
     val key="${e.name}|$atlas"
     boundsCache[key]?.let{return it}
@@ -1291,6 +1369,13 @@ internal fun calculateModelBounds(e:Exercise,atlas:Boolean=false):ModelBounds {
     var low=V3(-.5f,0f,0f);var high=V3(.5f,0f,0f)
     (if(atlas)listOf(0f) else (0..16).map{it/16f}).forEach { p ->
         buildModel(e,p,false,atlas).forEach { f -> f.vertices.forEach { v ->
+            low=V3(min(low.x,v.x),min(low.y,v.y),min(low.z,v.z))
+            high=V3(max(high.x,v.x),max(high.y,v.y),max(high.z,v.z))
+        } }
+    }
+    if (!atlas && e.name == "Jump squat") (0..64).forEach { i ->
+        val sample=exerciseSample(e,i/64f)
+        buildModel(e,sample.position,false,cyclePhase=sample.cyclePhase).forEach { f -> f.vertices.forEach { v ->
             low=V3(min(low.x,v.x),min(low.y,v.y),min(low.z,v.z))
             high=V3(max(high.x,v.x),max(high.y,v.y),max(high.z,v.z))
         } }
@@ -1372,12 +1457,12 @@ internal fun CachedExerciseModel(e:Exercise,p:Float,angle:Float,highlight:Boolea
     var measured by remember{mutableStateOf(IntSize.Zero)}
     val maleMesh = athlete == ExerciseAthleteVariant.Male || athleteBlend >= .5f
     var prepared by remember(e,highlight,maleMesh){mutableStateOf<PreparedExerciseCanvas?>(null)}
-    val builder = remember(e,highlight,maleMesh) { MeshBuilder() }
     val latest by rememberUpdatedState(ExerciseCanvasRequest(e,p,angle,highlight,mirrored,cyclePhase,athlete,athleteBlend))
     LaunchedEffect(measured,e,highlight,maleMesh) {
         val dimensions=measured
         if(dimensions.width<=0||dimensions.height<=0)return@LaunchedEffect
         val raster=exerciseRaster(dimensions,512)
+        val builder=MeshBuilder()
         snapshotFlow{latest}.conflate().collect {request->
             prepared=withContext(ExerciseRasterDispatcher) {
                 val model=projectModel(request.exercise,request.position,request.angle,request.highlight,raster.width.toFloat(),raster.height.toFloat(),false,request.mirrored,request.cyclePhase,economical=true,athlete=request.athlete,athleteBlend=request.blend,depthTest=true, b=builder)

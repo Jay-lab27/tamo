@@ -513,12 +513,12 @@ object PersonalCoachEngine {
         val todayEntry = state.plans.firstOrNull { it.day == localDay() && !it.skipped }
         val todayPlan = todayEntry?.takeIf { it.kind == PlanKind.Workout }
         val plannedRoutine = todayPlan?.let { p ->
-            (state.routines + DemoRoutines).firstOrNull { it.name == p.title && it.matches(state.trainingMode, state.homeGear, state.gymGear.toSet(), state.exercises) }
+            (state.routines + DemoRoutines).firstOrNull { it.name == p.title && it.matches(state.trainingMode, state.homeGear, state.trainingEquipment(), state.exercises) }
         }
         val routine = plannedRoutine
             ?: state.startingRoutine()
-            ?: state.routines.firstOrNull { it.matches(state.trainingMode, state.homeGear, state.gymGear.toSet(), state.exercises) }
-            ?: DemoRoutines.firstOrNull { it.matches(state.trainingMode, state.homeGear, state.gymGear.toSet(), state.exercises) }
+            ?: state.routines.firstOrNull { it.matches(state.trainingMode, state.homeGear, state.trainingEquipment(), state.exercises) }
+            ?: DemoRoutines.firstOrNull { it.matches(state.trainingMode, state.homeGear, state.trainingEquipment(), state.exercises) }
 
         val activeModel = HuggingFaceGgufCatalog.find { it.id == state.coachModelId } ?: HuggingFaceGgufCatalog.first()
         val modelPath = state.coachCustomGgufPath.ifBlank { activeModel.fileName }
@@ -696,6 +696,18 @@ object PersonalCoachEngine {
                 text = "I'm TAMO Coach — I can help with workouts, exercise form, recovery, weekly planning, and how to use TaMo's features. What would you like to train today?",
                 tag = "COACH SCOPE"
             )
+        }
+
+        if (listOf("form analysis", "form review", "recorded form", "my form score", "movement feedback").any { it in q }) {
+            val named = state.exercises.filter { q.contains(it.name.lowercase()) }.maxByOrNull { it.name.length }?.name
+            val report = state.savedWorkouts.asSequence().flatMap { it.formReports.asSequence() }
+                .firstOrNull { (named == null || it.exercise == named) && it.score != null }
+            if (report == null) return CoachReply(
+                text = "There is no saved, sufficiently tracked form analysis for ${named ?: "your workouts"} yet. Record an individual supported set during a workout to review its movement.",
+                tag = "FORM REVIEW")
+            val cues = report.findings.filter { it.attention }.ifEmpty { report.findings }.joinToString("\n") { "• ${it.feedback}" }
+            return CoachReply(text = "Your latest saved ${report.exercise} set scored ${report.score}/100 with ${(report.confidence * 100).toInt()}% tracking confidence.\n$cues\nCamera estimates are limited. Stop if you feel pain or dizziness.",
+                tag = "FORM REVIEW", actionLabel = "View history", actionRoute = Route.History)
         }
 
         // Casual companion greetings (English + Tagalog)
@@ -1440,7 +1452,7 @@ object PersonalCoachEngine {
                         allExercises = state.exercises,
                         mode = state.trainingMode,
                         homeGear = state.homeGear,
-                        gymGear = state.gymGear.toSet(),
+                        gymGear = state.trainingEquipment(),
                         excludeNames = state.workoutExercises.toSet(),
                         limit = 5
                     ).firstOrNull { cand ->
@@ -1507,7 +1519,7 @@ object PersonalCoachEngine {
                     allExercises = state.exercises,
                     mode = state.trainingMode,
                     homeGear = state.homeGear,
-                    gymGear = state.gymGear.toSet(),
+                    gymGear = state.trainingEquipment(),
                     excludeNames = state.workoutExercises.toSet(),
                     limit = 5
                 ).filter { cand -> restricted.none { kw -> kw in cand.name.lowercase() } }
@@ -1618,7 +1630,7 @@ object PersonalCoachEngine {
             hitTargetCleanly && ex.tracking().loaded() && latestBestKg > 0.0 -> {
                 val nextKg = latestBestKg + stepKg
                 val nextFmt = formatLoadWithUnit(nextKg, wUnit)
-                val equipNote = if (!ex.matches(state.trainingMode, state.homeGear, state.gymGear.toSet())) {
+                val equipNote = if (!ex.matches(state.trainingMode, state.homeGear, state.trainingEquipment())) {
                     " Note: ${ex.name} isn't in your active equipment setup."
                 } else ""
                 ProgressionSuggestion(
@@ -2279,12 +2291,13 @@ object PersonalCoachEngine {
         val kneeLoadKeywords = listOf("squat", "lunge", "leg press", "leg extension", "step-up", "split squat")
         val pool = state.exercises.filter { ex ->
             val muscleOk = ex.muscle in targetMuscles && ex.purpose() == ExercisePurpose.Strength
-            val equipOk = if (explicitEquip != null) {
+            val requestedEquipment = if (explicitEquip != null) {
                 if ("Dumbbells" in explicitEquip && "only" !in q && focusTitle == "Full Body") ex.equipment in (explicitEquip + "Bodyweight")
                 else ex.equipment in explicitEquip
             } else {
-                ex.matches(state.trainingMode, state.homeGear, state.gymGear.toSet())
+                true
             }
+            val equipOk = requestedEquipment && ex.matches(state.trainingMode, state.homeGear, state.trainingEquipment())
             val jumpOk = !noJumping || jumpingKeywords.none { kw -> ex.name.contains(kw, ignoreCase = true) }
             val squatOk = !excludeSquats || !ex.name.contains("squat", ignoreCase = true)
             val lungeOk = !excludeLunges || !ex.name.contains("lunge", ignoreCase = true)
@@ -2292,13 +2305,15 @@ object PersonalCoachEngine {
             val plankOk = !excludePlank || !ex.name.contains("plank", ignoreCase = true)
             val pushUpOk = !excludePushUp || !ex.name.contains("push-up", ignoreCase = true)
             val memOk = memDislikes.none { kw -> ex.name.contains(kw, ignoreCase = true) }
-            val diffOk = !easier || ex.difficulty != "Advanced"
+            val diffOk = ex.difficulty != "Advanced" || (!easier && snap.experience.equals("Advanced", ignoreCase = true))
             muscleOk && equipOk && jumpOk && squatOk && lungeOk && kneeOk && plankOk && pushUpOk && memOk && diffOk
         }.ifEmpty {
             state.exercises.filter { ex ->
                 ex.muscle in targetMuscles &&
                     ex.purpose() == ExercisePurpose.Strength &&
+                    ex.matches(state.trainingMode, state.homeGear, state.trainingEquipment()) &&
                     (explicitEquip == null || ex.equipment in explicitEquip || ex.equipment == "Bodyweight") &&
+                    (ex.difficulty != "Advanced" || (!easier && snap.experience.equals("Advanced", ignoreCase = true))) &&
                     (!noJumping || jumpingKeywords.none { kw -> ex.name.contains(kw, ignoreCase = true) }) &&
                     (!excludeSquats || !ex.name.contains("squat", ignoreCase = true)) &&
                     (!excludeLunges || !ex.name.contains("lunge", ignoreCase = true)) &&

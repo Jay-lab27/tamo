@@ -38,12 +38,12 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
             Heading("Build the movement.","Practice at a level you can control. Progress by quality and comfort, not a fixed deadline.")
             ProgressionPaths.forEach{path->
                 val availableCount = path.movements.count { mName ->
-                    s.exercises.find { it.name == mName }?.matches(s.trainingMode, s.homeGear, s.gymGear.toSet()) == true
+                    s.exercises.find { it.name == mName }?.matches(s.trainingMode, s.homeGear, s.trainingEquipment()) == true
                 }
                 Disclosure("${path.name} · $availableCount/${path.movements.size} ready", path.detail) {
                     path.movements.forEachIndexed{idx, name->
                         val e=s.exercises.find{it.name==name}
-                        val ready = e?.matches(s.trainingMode, s.homeGear, s.gymGear.toSet()) == true
+                        val ready = e?.matches(s.trainingMode, s.homeGear, s.trainingEquipment()) == true
                         val sub = if (e == null) "Unavailable" else if (ready) "Ready · ${e.equipmentLabel()}" else "Needs ${e.equipmentLabel()}"
                         CompactRow("0${idx + 1} · ${e?.displayName() ?: name}", sub, "play", divider = idx < path.movements.lastIndex){n.go(Route.Exercise,name)}
                     }
@@ -64,7 +64,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
             var showFilterSheet by remember{mutableStateOf(false)}
             Field("Search workouts",search){search=it}
             ChipStrip(listOf("All","Popular","PPL","Push","Pull","Legs","Upper","Lower","Full Body","Core","Conditioning","Glutes","Arms","Warm-up","Cooldown"),muscle){muscle=it}
-            val eligibleEquip=remember(s.trainingMode, s.homeGear, s.gymGear.toList()){listOf("All equipment")+s.exercises.filter{it.matches(s.trainingMode,s.homeGear,s.gymGear.toSet())}.map{it.equipment}.distinct()}
+            val eligibleEquip=remember(s.trainingMode, s.homeGear, s.trainingEquipment().toList()){listOf("All equipment")+s.exercises.filter{it.matches(s.trainingMode,s.homeGear,s.trainingEquipment())}.map{it.equipment}.distinct()}
             val activeEquipment=if(equipment in eligibleEquip)equipment else "All equipment"
             val maxMinutes=maxMinutesText.toIntOrNull()?.coerceIn(1,180)
             val durationRange=when(durationBucket){"1–15 min"->1..15;"16–45 min"->16..45;"46–90 min"->46..90;"91–180 min"->91..180;else->null}
@@ -80,7 +80,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 }
             }
             val allRoutines=remember(s.routines.toList()){(s.routines+DemoRoutines).distinctBy{it.name}}
-            val found=filterRoutines(allRoutines,s.exercises,s.trainingMode,s.homeGear,s.gymGear.toSet(),search,purpose,muscle,activeEquipment,difficulty,onlyHomeGear,durationRange,maxMinutes)
+            val found=filterRoutines(allRoutines,s.exercises,s.trainingMode,s.homeGear,s.trainingEquipment(),search,purpose,muscle,activeEquipment,difficulty,onlyHomeGear,durationRange,maxMinutes)
             if (showFilterSheet) {
                 ModalBottomSheet(onDismissRequest = { showFilterSheet = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -93,12 +93,12 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                         Kicker("EQUIPMENT")
                         ChipStrip(eligibleEquip,activeEquipment){equipment=it}
                         Kicker("DIFFICULTY")
-                        Chips(listOf("All levels","Beginner","Intermediate"),difficulty){difficulty=it}
+                        Chips(listOf("All levels","Beginner","Intermediate","Advanced"),difficulty){difficulty=it}
                         Primary("Show ${found.size} ${if(found.size==1)"workout" else "workouts"}", signal = true) { showFilterSheet = false }
                     }
                 }
             }
-            val allWithMissing=if(s.trainingMode==TrainingMode.Calisthenics || activeEquipment!="All equipment") emptyList() else filterRoutines(allRoutines,s.exercises,s.trainingMode,s.homeGear,s.gymGear.toSet(),search,purpose,muscle,activeEquipment,difficulty,onlyHomeGear,durationRange,maxMinutes,includeMissingEquipment=true)
+            val allWithMissing=if(s.trainingMode==TrainingMode.Calisthenics || activeEquipment!="All equipment") emptyList() else filterRoutines(allRoutines,s.exercises,s.trainingMode,s.homeGear,s.trainingEquipment(),search,purpose,muscle,activeEquipment,difficulty,onlyHomeGear,durationRange,maxMinutes,includeMissingEquipment=true)
             val exactNames=found.mapTo(mutableSetOf()){it.name}
             val adaptable=allWithMissing.filter{it.name !in exactNames}
             Kicker("${found.size} ${if(found.size==1)"WORKOUT" else "WORKOUTS"}")
@@ -109,7 +109,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 Section("Can adapt for your setup (${adaptable.size})")
                 Text("Missing a machine or gear at your gym? Open any workout and swap those exercises.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 adaptable.forEach{r->
-                    val missingCount=r.exercises.count{name->s.exercises.find{it.name==name}?.matches(s.trainingMode,s.homeGear,s.gymGear.toSet())==false}
+                    val missingCount=r.exercises.count{name->s.exercises.find{it.name==name}?.matches(s.trainingMode,s.homeGear,s.trainingEquipment())==false}
                     val note="SWAP $missingCount TO FIT" + if(r.isPopular())" · POPULAR" else ""
                     RoutineRow(r,note){n.go(Route.Routine,r.name)}
                 }
@@ -118,8 +118,8 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
         Route.Routine -> {
             val allRoutines=(s.routines+DemoRoutines).distinctBy{it.name}
             val r=allRoutines.find{it.name==screen.arg}?:routine(screen.arg)
-            val missingExercises=r.exercises.mapNotNull{name->s.exercises.find{it.name==name}}.filter{!it.matches(s.trainingMode,s.homeGear,s.gymGear.toSet())}
-            val missingGear=if(s.trainingMode!=TrainingMode.Calisthenics)r.exercises.flatMap{name->s.exercises.find{it.name==name}?.requiredGymEquipment().orEmpty()}.toSet()-(if(s.trainingMode==TrainingMode.Gym)availableGymEquipment(s.gymGear.toSet()) else homeEquipment(s.homeGear)) else emptySet()
+            val missingExercises=r.exercises.mapNotNull{name->s.exercises.find{it.name==name}}.filter{!it.matches(s.trainingMode,s.homeGear,s.trainingEquipment())}
+            val missingGear=if(s.trainingMode!=TrainingMode.Calisthenics)r.exercises.flatMap{name->s.exercises.find{it.name==name}?.requiredGymEquipment().orEmpty()}.toSet()-(if(s.trainingMode==TrainingMode.Gym)availableGymEquipment(s.trainingEquipment()) else homeEquipment(s.homeGear)) else emptySet()
             var swapIndex by remember(r.name){mutableIntStateOf(-1)}
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Kicker(r.effectiveDifficulty() + if(r.isPopular())" · POPULAR" else "",red=true);Heading(r.name,r.focus)
@@ -224,7 +224,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
             r.exercises.forEachIndexed{i,name->
                 val e=s.exercises.find{it.name==name}
                 val p=e?.let{r.prescription(it)}
-                val available=e?.matches(s.trainingMode,s.homeGear,s.gymGear.toSet())!=false
+                val available=e?.matches(s.trainingMode,s.homeGear,s.trainingEquipment())!=false
                 Panel {
                     Row(Modifier.fillMaxWidth().clickable{n.go(Route.Exercise,name)},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                         if(e!=null) ExerciseThumbnail(e,Modifier.size(48.dp))
@@ -404,7 +404,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 else -> null
             }
             val swapTarget=swapTargetName?.let{tName->s.exercises.find{it.name==tName}}
-            val libCats=listOf("All","Chest","Back","Legs","Shoulders","Arms","Core","Full Body / Conditioning")
+            val libCats=listOf("All","Chest","Back","Legs","Shoulders","Arms","Core","Full Body / Conditioning","Mobility & Yoga","Pilates")
             Heading(if(isSwapMode)"Swap an exercise" else if(screen.arg.isBlank())"Exercise library" else "Add an exercise")
             if(swapTarget!=null)Text("Replacing ${swapTarget.displayName()} (${swapTarget.equipmentLabel()}).",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             TrainingModeSelector(s, compact = true)
@@ -418,7 +418,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 addRoutineObj != null -> Primary("Done adding (${addRoutineObj.exercises.size})", signal = true) { n.back() }
             }
             ChipStrip(libCats,muscle){muscle=it}
-            val eligibleEquip=remember(s.trainingMode, s.homeGear, s.gymGear.toList()){listOf("All equipment")+s.exercises.filter{it.matches(s.trainingMode,s.homeGear,s.gymGear.toSet())}.map{it.equipment}.distinct()}
+            val eligibleEquip=remember(s.trainingMode, s.homeGear, s.trainingEquipment().toList()){listOf("All equipment")+s.exercises.filter{it.matches(s.trainingMode,s.homeGear,s.trainingEquipment())}.map{it.equipment}.distinct()}
             val activeEquipment=if(equipment in eligibleEquip)equipment else "All equipment"
             var showFilterSheet by remember{mutableStateOf(false)}
             val activeFilters=listOf(purpose!="All",activeEquipment!="All equipment",difficulty!="All levels",fav).count{it}
@@ -432,7 +432,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                     TextButton(onClick={search="";muscle="All";purpose="All";equipment="All equipment";difficulty="All levels";fav=false;onlyHomeGear=false},modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=10.dp)){Text("Reset",fontSize=12.sp)}
                 }
             }
-            val found=filterExercises(s.exercises,s.trainingMode,s.homeGear,s.gymGear.toSet(),search,purpose,muscle,activeEquipment,difficulty,s.favorites.toSet(),fav,onlyHomeGear)
+            val found=filterExercises(s.exercises,s.trainingMode,s.homeGear,s.trainingEquipment(),search,purpose,muscle,activeEquipment,difficulty,s.favorites.toSet(),fav,onlyHomeGear)
                 .let{list->if(swapTarget==null) list else list.filter{it.name!=swapTarget.name}}
             if (showFilterSheet) {
                 ModalBottomSheet(onDismissRequest = { showFilterSheet = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
@@ -449,7 +449,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                     }
                 }
             }
-            var page by remember(search,muscle,activeEquipment,difficulty,fav,purpose,onlyHomeGear,s.trainingMode,s.homeGear,s.gymGear.toList()){mutableIntStateOf(0)}
+            var page by remember(search,muscle,activeEquipment,difficulty,fav,purpose,onlyHomeGear,s.trainingMode,s.homeGear,s.trainingEquipment().toList()){mutableIntStateOf(0)}
             val pageCount=((found.size+19)/20).coerceAtLeast(1)
             val shownPage=page.coerceIn(0,pageCount-1)
             val resultsStart=remember{BringIntoViewRequester()};val pagingScope=rememberCoroutineScope()
@@ -588,6 +588,11 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 Section("How to do it")
                 Text(guide.setup,lineHeight=24.sp)
                 guide.steps.forEachIndexed{i,t->Text("0${i+1}   $t",lineHeight=24.sp)}
+                val coaching = e.coaching()
+                Text(coaching.breathing, lineHeight = 22.sp)
+                Text(coaching.prescription, style = MaterialTheme.typography.bodyMedium)
+                Text("Easier option · ${coaching.easier}", style = MaterialTheme.typography.bodySmall)
+                Text("Progression · ${coaching.harder}", style = MaterialTheme.typography.bodySmall)
                 Panel {
                     Kicker("KEEP AN EYE ON", red = true)
                     Text(guide.mistakes,color=MaterialTheme.colorScheme.onSurfaceVariant,lineHeight=22.sp)
@@ -614,7 +619,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
             },"LAST LOGGED SET")
             else Text("No logged sets yet. The session starts with editable example values.",color=MaterialTheme.colorScheme.onSurfaceVariant)
             Secondary("View exercise progress"){n.go(Route.ExerciseProgress,e.name)}
-            val alts = suggestedAlternativesFor(e,s.exercises,s.trainingMode,s.homeGear,s.gymGear.toSet(),limit=4)
+            val alts = suggestedAlternativesFor(e,s.exercises,s.trainingMode,s.homeGear,s.trainingEquipment(),limit=4)
             if(alts.isNotEmpty()) Disclosure("Alternatives (${alts.size})") {
                 GroupedPanel {
                     alts.forEachIndexed{idx, alt->CompactRow(alt.displayName(),alt.equipmentLabel(),"train", divider = idx < alts.lastIndex){n.go(Route.Exercise,alt.name)}}
@@ -628,7 +633,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
             val duplicate = name.isNotBlank() && s.exercises.any { it.name.equals(name.trim(), true) }
             Field("Exercise name",name, isError = duplicate, supportingText = if (duplicate) "An exercise with this name already exists." else ""){name=it}
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Kicker("PRIMARY MUSCLE");Chips(listOf("Chest","Back","Legs","Shoulders","Arms","Core","Full Body / Conditioning"),muscle){muscle=it}
+                Kicker("PRIMARY MUSCLE");Chips(listOf("Chest","Back","Legs","Shoulders","Arms","Core","Full Body / Conditioning","Mobility & Yoga","Pilates"),muscle){muscle=it}
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Kicker("HOW TO TRACK IT")
@@ -833,16 +838,27 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                                         DropdownMenuItem(text={Text("Remove set")},onClick={
                                             options=false
                                             if (!row.done) {
-                                                s.sets[name]=s.rows(name).filterIndexed { index,_->index!=i }
+                                                s.removeWorkoutSet(name,i)
                                             } else {
                                                 n.confirm("Remove set ${i+1}?","Its logged values will be removed from this workout.","Remove"){
-                                                    s.sets[name]=s.rows(name).filterIndexed { index,_->index!=i }
+                                                    s.removeWorkoutSet(name,i)
                                                 }
                                             }
                                         })
                                     }
                                 }
                             }) { feedback.setCompleted(s.haptics) }
+                            if (MovementAnalysis.pattern(exercise) != null) {
+                                var captureOpen by remember(name, i) { mutableStateOf(false) }
+                                val report = s.pendingFormReports.find { it.exercise == name && it.setIndex == i }
+                                TextButton(onClick = { captureOpen = true }) {
+                                    Text(if (report != null) "Review / retry form analysis" else "Record set for AI form analysis")
+                                }
+                                if (captureOpen) FormCaptureDialog(exercise, i, {
+                                    s.addFormReport(it); captureOpen = false
+                                }) { captureOpen = false }
+                                if (report != null) FormReportDetails(report)
+                            }
                             }
                         }
                         QuickSetAdjustBar(exercise, s, n)
@@ -935,6 +951,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
             }
         }
         Route.WorkoutDone -> {
+            if (!s.workoutSaved && !s.guidedView) WorkoutFormReview(s)
             DisposableEffect(s.workoutActive, s.workoutSaved) {
                 n.backGuard = if (s.workoutActive && !s.workoutSaved) {
                     { s.pauseWorkout(false); false }
@@ -1108,7 +1125,7 @@ private fun matchesWorkoutSplit(r: Routine, routineExercises: List<Exercise>, sp
     if (split == "All") return true
     if (split == "Popular") return r.isPopular()
     val text = "${r.name} ${r.focus}".lowercase()
-    val isPrep = routineExercises.isNotEmpty() && routineExercises.all { it.purpose() != ExercisePurpose.Strength }
+    val isPrep = routineExercises.isNotEmpty() && routineExercises.all { it.purpose() == ExercisePurpose.WarmUp || it.purpose() == ExercisePurpose.Cooldown }
     val muscles = routineExercises.map { it.muscle }.toSet()
     val isFullBodyFocus = "full body" in text || "whole body" in text || "total-body" in text || "full gym" in text ||
         r.name in setOf("Home Workout", "Beginner Workout", "Bodyweight Workout", "Home Foundations", "Home Dumbbells", "Calisthenics Foundations", "Gym Machines", "Floor Dumbbells", "Gym Accessories", "Quick workout")
@@ -1149,7 +1166,7 @@ fun TrainingModeSelector(
         val summary=when(selectedMode){
             TrainingMode.Home->"Home · $homeGear"
             TrainingMode.Gym->"Gym · ${gymGear.size} gear"
-            TrainingMode.Calisthenics->"Calisthenics"
+            TrainingMode.Calisthenics->"Calisthenics · ${s.calisthenicsGear.size} gear"
         }
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(TileShape)
@@ -1174,6 +1191,17 @@ fun TrainingModeSelector(
         if(selectedMode==TrainingMode.Home) {
             Kicker("AVAILABLE AT HOME")
             ChipStrip(HomeEquipmentChoices,homeGear){onHomeGearChange(it)}
+        }
+        if(selectedMode==TrainingMode.Calisthenics) {
+            Kicker("CALISTHENICS EQUIPMENT")
+            Text("Select only the equipment you can use safely. Bodyweight exercises are always available.",fontSize=12.sp)
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                listOf("Pull-up bar","Low bar","Dip bars","Sliders").forEach { gear ->
+                    FilterChip(gear in s.calisthenicsGear, {
+                        if (gear in s.calisthenicsGear) s.calisthenicsGear.remove(gear) else s.calisthenicsGear.add(gear)
+                    }, label = { Text(gear) })
+                }
+            }
         }
         if(selectedMode==TrainingMode.Gym) {
             var expanded by remember{mutableStateOf(false)}
@@ -1598,13 +1626,13 @@ fun ExerciseSwapSheet(
 ) {
     val path = ProgressionPaths.firstOrNull { currentExercise.name in it.movements }
     val earlier = path?.movements?.takeWhile { it != currentExercise.name }?.asReversed().orEmpty()
-    val alternatives = remember(currentExercise, s.trainingMode, s.homeGear, s.gymGear.toList(), s.exercises.toList(), excludeNames) {
+    val alternatives = remember(currentExercise, s.trainingMode, s.homeGear, s.trainingEquipment().toList(), s.exercises.toList(), excludeNames) {
         suggestedAlternativesFor(
             target = currentExercise,
             allExercises = s.exercises,
             mode = s.trainingMode,
             homeGear = s.homeGear,
-            gymGear = s.gymGear.toSet(),
+            gymGear = s.trainingEquipment(),
             excludeNames = excludeNames,
             limit = s.exercises.size,
             requireEquivalent = true,

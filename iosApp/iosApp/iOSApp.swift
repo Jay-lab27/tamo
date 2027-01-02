@@ -5,6 +5,7 @@ import Shared
 struct iOSApp: App {
     init() {
         IosStudioBridge.shared.host = NativeStudioHost()
+        IosFormBridge.shared.host = NativeFormHost()
     }
 
     var body: some Scene {

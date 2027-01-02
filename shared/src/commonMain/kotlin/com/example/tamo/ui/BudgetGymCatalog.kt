@@ -70,7 +70,7 @@ val BudgetGymRoutines = listOf(
 )
 
 /** Equipment requirements are concrete, so one machine never unlocks all others. */
-val GymEquipment = listOf("Dumbbells","Barbell & plates","EZ-bar","Flat bench","Adjustable bench","Decline bench","Bench rack","Squat rack","Cable station","Dual cables","Rope attachment","Ankle strap","Lat pulldown","Low row","Seated row machine","Pull-up bar","Low bar","Dip bars","Preacher bench","Hyperextension bench","Smith machine","Chest press machine","Shoulder press machine","Pec deck","Horizontal leg press","45-degree leg press","Hack squat","Leg extension","Seated leg curl","Lying leg curl","Seated calf machine","Hip abduction machine","Hip adduction machine","Step platform","Landmine anchor","Kettlebell","Ab wheel","Jump rope","Resistance bands","Wall","Doorway","Sliders","Reverse pec deck")
+val GymEquipment = listOf("Dumbbells","Barbell & plates","EZ-bar","Flat bench","Adjustable bench","Decline bench","Bench rack","Squat rack","Cable station","Dual cables","Rope attachment","Ankle strap","Lat pulldown","Low row","Seated row machine","Pull-up bar","Low bar","Dip bars","Preacher bench","Hyperextension bench","Smith machine","Chest press machine","Shoulder press machine","Pec deck","Horizontal leg press","45-degree leg press","Hack squat","Leg extension","Seated leg curl","Lying leg curl","Seated calf machine","Hip abduction machine","Hip adduction machine","Step platform","Landmine anchor","Kettlebell","Ab wheel","Jump rope","Resistance bands","Treadmill","Stationary bike","Rowing machine","Elliptical trainer","Stair climber","Wall","Doorway","Sliders","Reverse pec deck") + "Secure anchor"
 val BakalBasicsEquipment = setOf("Dumbbells","Barbell & plates","EZ-bar","Flat bench","Adjustable bench","Bench rack")
 val CableBasicsEquipment = BakalBasicsEquipment+setOf("Cable station","Rope attachment","Lat pulldown","Low row")
 val AllGymEquipment = GymEquipment.toSet()
@@ -80,6 +80,7 @@ fun Exercise.requiredGymEquipment(): Set<String> {
     if(custom)return base
     when (name) {
         "Incline push-up", "Bench dip" -> return setOf("Stable raised surface")
+        "Wall tibialis raise" -> return setOf("Wall")
     }
     expandedEntry(name)?.let{return it.required}
     if(name=="Lat pulldown")return setOf("Lat pulldown")
@@ -183,7 +184,7 @@ fun Exercise.matchesSearch(query:String):Boolean {
     val text=(name+" "+searchAliases()).lowercase().replace('-',' ')
     return words.all{text.contains(it.replace('-',' '))}
 }
-fun Exercise.unilateral() = !custom && name in setOf("One-arm dumbbell row","Concentration curl","Dumbbell triceps kickback","Dumbbell reverse lunge","Reverse lunge","Forward lunge","Dumbbell walking lunge","Dumbbell Bulgarian split squat","Dumbbell step-up","Bodyweight split squat","Single-leg glute bridge","Single-arm cable lateral raise","Side plank","Dead bug","Bird dog","Ankle rocks","Half-kneeling hip flexor stretch","Standing calf stretch","Doorway chest stretch","Alternating knee hug","Standing leg swing","Lateral lunge","Single-leg calf raise","Standing quadriceps stretch","Cable glute kickback","Donkey kick","Fire hydrant","Lateral band walk","Cable Pallof press","Resistance band Pallof press")
+fun Exercise.unilateral() = !custom && name in setOf("One-arm dumbbell row","Concentration curl","Dumbbell triceps kickback","Dumbbell reverse lunge","Reverse lunge","Forward lunge","Dumbbell walking lunge","Dumbbell Bulgarian split squat","Dumbbell step-up","Bodyweight split squat","Single-leg glute bridge","Single-arm cable lateral raise","Side plank","Dead bug","Bird dog","Ankle rocks","Half-kneeling hip flexor stretch","Standing calf stretch","Doorway chest stretch","Alternating knee hug","Standing leg swing","Lateral lunge","Single-leg calf raise","Standing quadriceps stretch","Cable glute kickback","Donkey kick","Fire hydrant","Lateral band walk","Cable Pallof press","Resistance band Pallof press","Glute bridge march","Cossack squat","Single-leg Romanian deadlift","Plank reach","Side plank hip dips","Single-leg leg press","Archer push-up","Pistol squat")
 fun Exercise.loadNote()=when {
     equipment=="Dumbbells"&&name !in setOf("Goblet squat","Dumbbell overhead triceps extension")->"Log the load of one dumbbell."
     equipment in setOf("Barbell","EZ-bar")->"Log total load including the bar."

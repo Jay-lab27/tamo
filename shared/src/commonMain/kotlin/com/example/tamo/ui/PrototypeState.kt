@@ -23,7 +23,7 @@ data class Routine(val name: String, val focus: String, val minutes: Int, val ex
 data class Session(val title: String, val kind: String, val date: String, val value: String, val detail: String,val id:String=kotlin.random.Random.nextLong().toString(16),val sample:Boolean=false)
 data class Badge(val name: String, val detail: String, val progress: Float, val target: String, val icon: String)
 
-val DemoExercises = listOf(
+private val BaseDemoExercises: List<Exercise> = listOf(
     Exercise("Barbell bench press", "Chest", "Barbell", "Intermediate", "10", "30"),
     Exercise("Dumbbell shoulder press", "Shoulders", "Dumbbells", "Beginner", "12", "8"),
     Exercise("Incline dumbbell press", "Chest", "Dumbbells", "Intermediate", "10", "12"),
@@ -65,6 +65,7 @@ val DemoExercises = listOf(
     Exercise("Bent-over dumbbell row", "Back", "Dumbbells", "Intermediate", "10", "12"),
     Exercise("Dumbbell overhead triceps extension", "Arms", "Dumbbells", "Intermediate", "12", "8"),
 ) + BudgetGymExercises + ExpandedExercises
+val DemoExercises: List<Exercise> = BaseDemoExercises + TrainingVariationCatalog.exercises(BaseDemoExercises)
 val DemoRoutines = (listOf(
     Routine("Push Day", "Chest / shoulders / triceps", 45, listOf("Barbell bench press", "Incline dumbbell press", "Dumbbell shoulder press", "Dumbbell lateral raise", "Triceps pushdown"), "Intermediate"),
     Routine("Pull Day", "Back / biceps", 45, listOf("Lat pulldown", "Seated cable row", "One-arm dumbbell row", "Hammer curl", "Dumbbell curl")),
@@ -90,6 +91,10 @@ val DemoRoutines = (listOf(
     Routine("Gym Machines", "Whole body / machines", 45, listOf("Machine chest press", "Lat pulldown", "Horizontal leg press", "Leg extension", "Seated leg curl")),
     Routine("Upper Body B", "Chest / back / shoulders / arms", 45, listOf("Dumbbell bench press", "Bent-over dumbbell row", "Dumbbell shoulder press", "Dumbbell lateral raise", "Hammer curl")),
     Routine("Lower Body B", "Legs / core", 45, listOf("Horizontal leg press", "Leg extension", "Seated leg curl", "Dumbbell calf raise", "Plank")),
+    Routine("Cardio Starter", "Walking, running and low-impact conditioning", 25, listOf("Brisk walking", "Running", "High knees", "Jumping jack")),
+    Routine("Mobility & Yoga Flow", "Foundational standing and floor poses", 25, listOf("Warrior I", "Warrior II", "Triangle pose", "Tree pose", "Downward-facing dog", "Child's pose")),
+    Routine("Pilates Core Flow", "Core control and posterior-chain endurance", 25, listOf("Pilates hundred", "Pilates single-leg stretch", "Pilates roll-up", "Side-lying leg lift", "Pilates swimming")),
+    Routine("Gym Cardio Circuit", "Treadmill, bike, rower and elliptical", 30, listOf("Treadmill walking", "Stationary cycling", "Rowing machine", "Elliptical trainer"), "Beginner", 1, 1, 30),
 ) + BudgetGymRoutines + ExpandedRoutines).map{it.copy(template=true)}
 val DemoSessions = listOf(
     Session("Push Day", "Workout", "Today · 08:24", "3,840 kg", "42 min · 12 sets"),
@@ -370,6 +375,13 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
     }
     var homeGear by mutableStateOf("No equipment")
     val gymGear = mutableStateListOf(*GymEquipment.toTypedArray())
+    val calisthenicsGear = mutableStateListOf<String>()
+    fun trainingEquipment(): Set<String> = if (trainingMode == TrainingMode.Calisthenics) calisthenicsGear.toSet() else gymGear.toSet()
+    fun availableTrainingEquipment(): Set<String> = when (trainingMode) {
+        TrainingMode.Gym -> availableGymEquipment(gymGear.toSet())
+        TrainingMode.Home -> homeEquipment(homeGear)
+        TrainingMode.Calisthenics -> calisthenicsGear.toSet() + setOf("Wall", "Doorway")
+    }
     val goals = mutableStateListOf("Stay active")
     val equipment = mutableStateListOf("Dumbbells")
     var appearance by mutableStateOf(CharacterAppearance(hair = HairStyle.Fade))
@@ -495,6 +507,29 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
     val savedOutfits = mutableStateListOf<CharacterAppearance>()
     val workoutExercises = mutableStateListOf(*DemoRoutines.first().exercises.toTypedArray())
     val sets = mutableStateMapOf<String, List<SetRow>>()
+    val pendingFormReports = mutableStateListOf<FormReport>()
+    fun clearPendingFormReports() {
+        pendingFormReports.mapNotNull { it.videoId }.forEach(::deleteFormVideo)
+        pendingFormReports.clear()
+    }
+    fun addFormReport(report: FormReport) {
+        val previous = pendingFormReports.find { it.exercise == report.exercise && it.setIndex == report.setIndex }
+        previous?.videoId?.let(::deleteFormVideo)
+        if (previous != null) pendingFormReports.remove(previous)
+        pendingFormReports.add(report)
+    }
+    fun removeWorkoutSet(name: String, index: Int) {
+        sets[name] = rows(name).filterIndexed { i, _ -> i != index }
+        val updated = pendingFormReports.mapNotNull { report ->
+            when {
+                report.exercise != name || report.setIndex < index -> report
+                report.setIndex == index -> { report.videoId?.let(::deleteFormVideo); null }
+                else -> report.copy(setIndex = report.setIndex - 1)
+            }
+        }
+        pendingFormReports.clear()
+        pendingFormReports.addAll(updated)
+    }
     val bodyEntries = mutableStateListOf(*(if(demo)listOf("68.5 kg · Today", "68.8 kg · 29 Nov", "69.2 kg · 22 Nov") else emptyList()).toTypedArray())
     val bodyLogs = mutableStateListOf<BodyMeasurementEntry>()
     fun addBodyMeasurement(entry: BodyMeasurementEntry, summaryLabel: String) {
@@ -754,6 +789,7 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
         sessionSetCount=selected.setCount
         sessionReps=if(routine==null)null else selected.repetitions.toString()
         workoutExercises.clear(); workoutExercises.addAll((warmups.filter{it in preparationExercises}+(sessionExercises ?: selected.exercises)+cooldowns.filter{it in preparationExercises}).distinct())
+        clearPendingFormReports()
         sets.clear();workoutNotes=""; sessionSeconds = 0; sessionPaused = false; workoutSaved = false;workoutActive=true;workoutClock.start();stopRest()
     }
     fun rows(exercise: String): List<SetRow> = sets.getOrPut(exercise) { initialWorkoutRows(exercise) }
@@ -921,7 +957,7 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
     fun autoSwapMissingExercises(routine: Routine, saveToRoutine: Boolean = true): Pair<Routine, List<Pair<String, String>>> {
         val currentList = routine.exercises.toMutableList()
         val swaps = mutableListOf<Pair<String, String>>()
-        val gymSet = gymGear.toSet()
+        val gymSet = trainingEquipment()
         for (i in currentList.indices) {
             val oldName = currentList[i]
             val ex = exercises.find { it.name == oldName } ?: continue
@@ -955,7 +991,7 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
         val newEx = exercises.find { it.name == newExerciseName } ?: return false
         val count = (sets[oldName]?.size ?: rows(oldName).size).coerceAtLeast(1)
         val wasPrep = preparationExercises.remove(oldName)
-        if (wasPrep && newEx.purpose() != ExercisePurpose.Strength) preparationExercises.add(newExerciseName)
+        if (wasPrep && (newEx.purpose() == ExercisePurpose.WarmUp || newEx.purpose() == ExercisePurpose.Cooldown)) preparationExercises.add(newExerciseName)
         workoutExercises[index] = newExerciseName
         sets.remove(oldName)
         sets[newExerciseName] = initialWorkoutRows(newExerciseName, count)
@@ -1003,7 +1039,12 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
                 row.takeIf { it.done && it.validFor(exercise) }?.copy(workoutIndex = index)
             }
         }.filterValues { it.isNotEmpty() }
-        savedWorkouts.add(0,SavedWorkout(workoutName,sessionSeconds,workoutNotes,recorded,id,nowTs,volumeExact,reward))
+        val reports = pendingFormReports.filter { report ->
+            recorded[report.exercise]?.any { it.workoutIndex == report.setIndex } == true
+        }
+        pendingFormReports.filter { it !in reports }.mapNotNull { it.videoId }.forEach(::deleteFormVideo)
+        savedWorkouts.add(0,SavedWorkout(workoutName,sessionSeconds,workoutNotes,recorded,id,nowTs,volumeExact,reward,reports))
+        pendingFormReports.clear()
         if (pendingWorkoutPhotoLabels.isNotEmpty()) {
             workoutPhotoMap[id] = pendingWorkoutPhotoLabels.distinct()
             pendingWorkoutPhotoLabels.clear()
@@ -1012,7 +1053,7 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
         sessions.add(0,Session(workoutName,"Workout",trainingTimestamp(),if(weightedSession&&volume>0)displayVol else if(timedSession)"$completedHoldSeconds sec" else "$completedRepetitions reps","${clock(sessionSeconds)} · $completedSets sets",id))
         linkPlan(activeWorkoutPlanId,id);empty=false;earn(reward);coins+=reward/5;workoutSaved=true;workoutActive=false;stopRest();grantTrainingBonuses(id);evaluateAchievements(id, nowTs);return true
     }
-    fun discardWorkout(){workoutClock.pause();stopRest();sets.clear();workoutExercises.clear();workoutNotes="";pendingWorkoutPhotoLabels.clear();sessionSeconds=0;sessionPaused=true;workoutSaved=true;workoutActive=false}
+    fun discardWorkout(){workoutClock.pause();stopRest();clearPendingFormReports();sets.clear();workoutExercises.clear();workoutNotes="";pendingWorkoutPhotoLabels.clear();sessionSeconds=0;sessionPaused=true;workoutSaved=true;workoutActive=false}
     fun pauseWorkout(paused:Boolean){if(paused)workoutClock.pause() else workoutClock.resume();sessionSeconds=workoutClock.seconds;sessionPaused=paused}
     fun startActivity(type:String=activityType,planId:String="",useGps:Boolean=true){activitySessionToken++;activeActivityPlanId=planId;activityType=type;activityUsesGps=useGps;activityMetric="";activityNotes="";activitySeconds=0;activityPaused=false;activitySaved=false;activityActive=true;activityClock.start(if(countdown)3 else 0);activityCountdown=activityClock.countdown}
     fun pauseActivity(paused:Boolean){if(paused)activityClock.pause() else activityClock.resume();activitySeconds=activityClock.seconds;activityPaused=paused}

@@ -7,7 +7,7 @@ import hashlib,json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 source=ROOT/'output/industrial/authoring/camera-bounds.json'
-rows=json.loads(source.read_text(encoding='utf-8'));assert len(rows)==156
+rows=json.loads(source.read_text(encoding='utf-8'));assert len(rows)==453
 assert len({row['exercise'] for row in rows})==len(rows)
 lines=[]
 for row in rows:

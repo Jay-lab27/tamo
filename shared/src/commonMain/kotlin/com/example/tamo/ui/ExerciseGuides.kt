@@ -2,7 +2,7 @@ package com.example.tamo.ui
 
 /** UI reference content is separate from the athlete's editable profile. */
 enum class TrainingMode(val label: String) { Home("Home"), Gym("Gym"), Calisthenics("Calisthenics") }
-enum class Movement { Squat, PushUp, Bench, ShoulderPress, Curl, Hinge, Pulldown, Row, Pushdown, Plank, PullUp, Lunge, Bridge, CalfRaise, Hang, Pike, ChestPress, LegPress, LegExtension, LegCurl, LateralRaise, FacePull, BentRow, OverheadExtension, Deadlift, Fly, FrontRaise, ReverseFly, Shrug, OneArmRow, LyingExtension, Kickback, Dip, SplitSquat, HipThrust, LyingLegCurl, SeatedCalf, Crunch, ReverseCrunch, HangingKneeRaise, CableCrunch, StepUp, SledLegPress, SidePlank, DeadBug, BirdDog, HollowHold, WallSit, SlidingCurl, StraightPulldown, ReversePecDeck, Carry, ArmCircle, WallSlide, AnkleRock, HipFlexorStretch, CalfStretch, ChestStretch, FloorPress, ArmSwing, KneeHug, LegSwing, CatCow, LateralLunge, SingleCalf, QuadStretch, HamstringStretch, BenchDip, JumpingJack, MountainClimber, LegRaise, BicycleCrunch, RussianTwist, SupermanHold, ForwardLunge, Burpee, ArnoldPress, Thruster, BandPullApart, HackSquat, HipAbduction, CableKickback, HipAdduction, DonkeyKick, FireHydrant, LateralBandWalk, BackExtension, SeatedMachineRow, AbWheel, PallofPress, SitUp, FlutterKicks, KettlebellSwing, JumpRope, HighKnees }
+enum class Movement { Squat, PushUp, Bench, ShoulderPress, Curl, Hinge, Pulldown, Row, Pushdown, Plank, PullUp, Lunge, Bridge, CalfRaise, Hang, Pike, ChestPress, LegPress, LegExtension, LegCurl, LateralRaise, FacePull, BentRow, OverheadExtension, Deadlift, Fly, FrontRaise, ReverseFly, Shrug, OneArmRow, LyingExtension, Kickback, Dip, SplitSquat, HipThrust, LyingLegCurl, SeatedCalf, Crunch, ReverseCrunch, HangingKneeRaise, CableCrunch, StepUp, SledLegPress, SidePlank, DeadBug, BirdDog, HollowHold, WallSit, SlidingCurl, StraightPulldown, ReversePecDeck, Carry, ArmCircle, WallSlide, AnkleRock, HipFlexorStretch, CalfStretch, ChestStretch, FloorPress, ArmSwing, KneeHug, LegSwing, CatCow, LateralLunge, SingleCalf, QuadStretch, HamstringStretch, BenchDip, JumpingJack, MountainClimber, LegRaise, BicycleCrunch, RussianTwist, SupermanHold, ForwardLunge, Burpee, ArnoldPress, Thruster, BandPullApart, HackSquat, HipAbduction, CableKickback, HipAdduction, DonkeyKick, FireHydrant, LateralBandWalk, BackExtension, SeatedMachineRow, AbWheel, PallofPress, SitUp, FlutterKicks, KettlebellSwing, JumpRope, HighKnees, Cardio, YogaPose, Pilates }
 enum class SetTracking { LoadAndReps, Reps, Seconds, LoadAndSeconds }
 data class MovementGuide(
     val movement: Movement,
@@ -61,10 +61,15 @@ private fun authoredGuideFor(name: String): MovementGuide? = when(name) {
     else -> expandedEntry(name)?.guide ?: budgetGuideFor(name)
 }
 // Guides contain strings/lists: build once, never allocate them in a render loop.
-private val authoredGuides by lazy { DemoExercises.mapNotNull{e->authoredGuideFor(e.name)?.let{e.name to it}}.toMap() }
-fun guideFor(name:String):MovementGuide?=authoredGuides[name]
+private val authoredGuides by lazy { DemoExercises.filter { TrainingVariationCatalog.find(it.name) == null }.mapNotNull{e->authoredGuideFor(e.name)?.let{e.name to it}}.toMap() }
+fun guideFor(name:String):MovementGuide?=authoredGuides[name] ?: TrainingVariationCatalog.entry(name)?.guide
 fun Exercise.tracking(): SetTracking = if(custom && customTracking != null) customTracking else if(!custom&&name=="Farmer's carry")SetTracking.LoadAndSeconds else if(!custom&&guideFor(name)?.timed==true)SetTracking.Seconds else if(equipment in listOf("Bodyweight","Pull-up bar","Low bar","Dip bars","Resistance bands","Sliders","Ab wheel","Hyperextension bench","Jump rope"))SetTracking.Reps else SetTracking.LoadAndReps
-fun Exercise.matchesCategory(category: String): Boolean = category == "All" || muscle == category || (category == "Full Body / Conditioning" && name in setOf("Burpee","Dumbbell thruster"))
+fun Exercise.matchesCategory(category: String): Boolean = category == "All" || muscle == category || when(category) {
+    "Full Body / Conditioning" -> purpose()==ExercisePurpose.Cardio || name in setOf("Burpee","Dumbbell thruster")
+    "Mobility & Yoga" -> guideFor(name)?.movement==Movement.YogaPose || purpose() in setOf(ExercisePurpose.WarmUp,ExercisePurpose.Cooldown)
+    "Pilates" -> guideFor(name)?.movement==Movement.Pilates
+    else -> false
+}
 fun SetTracking.timed()=this in setOf(SetTracking.Seconds,SetTracking.LoadAndSeconds)
 fun SetTracking.loaded()=this in setOf(SetTracking.LoadAndReps,SetTracking.LoadAndSeconds)
 fun Exercise.equipmentLabel(): String = if(custom)equipment else when(name) {
@@ -79,7 +84,8 @@ fun Exercise.equipmentLabel(): String = if(custom)equipment else when(name) {
 fun Exercise.matches(mode: TrainingMode, homeGear: String, gymGear: Set<String> = AllGymEquipment): Boolean = when(mode) {
     TrainingMode.Gym -> availableGymEquipment(gymGear).containsAll(requiredGymEquipment())
     TrainingMode.Home -> homeEquipment(homeGear).containsAll(requiredGymEquipment())
-    TrainingMode.Calisthenics -> equipment in listOf("Bodyweight","Pull-up bar","Low bar","Dip bars","Sliders") && "Stable raised surface" !in requiredGymEquipment() && "Flat bench" !in requiredGymEquipment()
+    TrainingMode.Calisthenics -> equipment in setOf("Bodyweight","Pull-up bar","Low bar","Dip bars","Sliders") &&
+        (gymGear.intersect(setOf("Pull-up bar","Low bar","Dip bars","Sliders")) + setOf("Wall","Doorway")).containsAll(requiredGymEquipment())
 }
 fun Routine.matches(mode: TrainingMode, homeGear: String, gymGear: Set<String> = AllGymEquipment, allExercises: List<Exercise> = DemoExercises): Boolean =
     exercises.all { name -> allExercises.find{it.name==name}?.matches(mode,homeGear,gymGear)==true }

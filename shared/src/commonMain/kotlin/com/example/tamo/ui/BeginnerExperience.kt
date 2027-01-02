@@ -84,13 +84,13 @@ private fun idealExerciseCountFor(minutes: Int): Int = when {
 
 /** Choose an existing template tailored to equipment, experience level, workout types, and goals. */
 fun PrototypeState.startingRoutine():Routine? {
-    val gear=if(trainingMode==TrainingMode.Gym)availableGymEquipment(gymGear.toSet())else homeEquipment(homeGear)
+    val gear=availableTrainingEquipment()
     val mobilityOnly = workoutTypes.isNotEmpty() && workoutTypes.all { it == "Mobility & Yoga" }
     val cardioOnly = workoutTypes.isNotEmpty() && workoutTypes.all { it == "Cardio & Running" }
     val compatible=(DemoRoutines+routines).distinctBy{it.name}.filter{r->
         r.minutes >= 10 &&
             (mobilityOnly || (!r.focus.startsWith("Warm-up", ignoreCase = true) && !r.focus.startsWith("Cooldown", ignoreCase = true))) &&
-            r.matches(trainingMode,homeGear,gymGear.toSet(),exercises) &&
+            r.matches(trainingMode,homeGear,trainingEquipment(),exercises) &&
             r.exercises.all{name->exercises.find{it.name==name}?.requiredGymEquipment()?.all{it in gear}==true}
     }
     val targetLevels=effectiveTargetLevels()
@@ -293,7 +293,7 @@ private fun PrototypeState.buildCustomSetupRoutine(
 
 internal fun PrototypeState.tailoredStarterSplit(count: Int, registerCustom: Boolean = true): List<Routine> {
     if (count <= 0) return emptyList()
-    val gear = if (trainingMode == TrainingMode.Gym) availableGymEquipment(gymGear.toSet()) else homeEquipment(homeGear)
+    val gear = availableTrainingEquipment()
     val targetLevels = effectiveTargetLevels()
     val mobilitySelected = "Mobility & Yoga" in workoutTypes
     val mobilityOnly = workoutTypes.isNotEmpty() && workoutTypes.all { it == "Mobility & Yoga" }
@@ -430,7 +430,7 @@ internal fun PrototypeState.tailoredStarterSplit(count: Int, registerCustom: Boo
 }
 
 internal fun PrototypeState.starterRoutineCandidates(): List<Routine> {
-    val gear = if (trainingMode == TrainingMode.Gym) availableGymEquipment(gymGear.toSet()) else homeEquipment(homeGear)
+    val gear = availableTrainingEquipment()
     val targetLevels = effectiveTargetLevels()
     val pool = (DemoRoutines + routines).distinctBy { it.name }.filter { r ->
         r.minutes >= 15 &&
@@ -703,7 +703,7 @@ fun PrototypeState.beginReviewedWorkout(routine:Routine,warmups:List<String>,coo
             Section("Quick templates", "See all", index = "01") { n.go(Route.Templates) }
             val guidedRoutines = remember(s.routines.toList(), s.trainingMode, s.homeGear, s.gymGear.toList()) {
                 (s.routines + DemoRoutines).distinctBy { it.name }
-                    .filter { it.matches(s.trainingMode, s.homeGear, s.gymGear.toSet(), s.exercises) }
+                    .filter { it.matches(s.trainingMode, s.homeGear, s.trainingEquipment(), s.exercises) }
                     .take(5)
             }
             if (guidedRoutines.isNotEmpty()) {
@@ -1001,13 +1001,13 @@ private fun ColumnScope.WorkoutPreparationContent(template:Routine,planId:String
     val warmups=n.prepWarmups;val cooldowns=n.prepCooldowns
     var swapIdx by remember(routine.name){mutableIntStateOf(-1)}
     val missing=routine.exercises.mapNotNull{name->s.exercises.find{it.name==name}}
-        .filter{!it.matches(s.trainingMode,s.homeGear,s.gymGear.toSet())}
+        .filter{!it.matches(s.trainingMode,s.homeGear,s.trainingEquipment())}
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical=12.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp)) {
     Heading(routine.name,"${routine.minutes} min estimated · ${routine.exercises.size} exercises · ${routine.effectiveDifficulty()}")
     Section("Exercise order")
     routine.exercises.forEachIndexed{i,name->val exercise=s.exercises.find{it.name==name};val p=exercise?.let{routine.prescription(it)}
-        val available=exercise?.matches(s.trainingMode,s.homeGear,s.gymGear.toSet())!=false
+        val available=exercise?.matches(s.trainingMode,s.homeGear,s.trainingEquipment())!=false
         Panel {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.weight(1f).clickable(onClickLabel="Open exercise details"){n.go(Route.Exercise,name)},
@@ -1068,7 +1068,7 @@ private fun ColumnScope.WorkoutPreparationContent(template:Routine,planId:String
     Disclosure(if(prepCount==0)"Add a warm-up or cooldown" else "Warm-up & cooldown · $prepCount selected"){
         listOf(ExercisePurpose.WarmUp to warmups,ExercisePurpose.Cooldown to cooldowns).forEach{(purpose,selected)->
             Section(if(purpose==ExercisePurpose.WarmUp)"Warm-up" else "Cooldown")
-            val options = s.exercises.filter{it.purpose()==purpose&&it.matches(s.trainingMode,s.homeGear,s.gymGear.toSet())&&it.name !in routine.exercises}
+            val options = s.exercises.filter{it.purpose()==purpose&&it.matches(s.trainingMode,s.homeGear,s.trainingEquipment())&&it.name !in routine.exercises}
             if(options.isEmpty())Text("No matching exercises for this equipment.")
             options.forEach{exercise->
                 ToggleRow(exercise.displayName(),exercise.name in selected,"${exercise.reps} ${if(exercise.tracking().timed())"seconds" else "reps"}"){if(it)selected.add(exercise.name)else selected.remove(exercise.name)}
@@ -1096,6 +1096,7 @@ private fun ColumnScope.WorkoutPreparationContent(template:Routine,planId:String
     }
 }
 @Composable fun GuidedSummary(s:PrototypeState,n:Navigator){
+    if (!s.workoutSaved) WorkoutFormReview(s)
     if (s.workoutSaved) SavedWorkoutActions(s, n)
     else Heading("Review workout", s.workoutName)
     val summaryUnit=normalizeWeightUnit(s.weightUnit)

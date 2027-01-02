@@ -104,7 +104,7 @@ class ComplianceAuditTest {
 
     @Test
     fun catalogCountsMatchStoreDisclosures() {
-        assertEquals(156, DemoExercises.size)
+        assertEquals(156 + 26 + 250, DemoExercises.size)
         assertEquals(91, DemoRoutines.size)
         assertEquals(106, CosmeticCatalog.size)
         assertEquals(15, ActivityTypes.size)

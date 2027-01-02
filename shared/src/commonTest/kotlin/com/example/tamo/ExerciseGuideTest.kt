@@ -37,20 +37,20 @@ class ExerciseGuideTest {
         assertTrue(available.none{it.name=="Push Day"})
     }
     @Test fun gymExpansionHasCompleteGuidesAndNoDuplicateNames() {
-        assertEquals(156,DemoExercises.size)
+        assertEquals(156 + 26 + 250,DemoExercises.size)
         assertEquals(DemoExercises.size,DemoExercises.map{it.name}.distinct().size)
         assertEquals(91,DemoRoutines.size)
         assertEquals(DemoRoutines.size,DemoRoutines.map{it.name}.distinct().size)
         DemoExercises.forEach { e->
             val guide=assertNotNull(guideFor(e.name),e.name)
-            assertEquals(3,guide.steps.size,e.name)
+            assertEquals(if(TrainingVariationCatalog.find(e.name) != null) 4 else 3,guide.steps.size,e.name)
             assertTrue(guide.setup.isNotBlank()&&guide.mistakes.isNotBlank(),e.name)
             assertTrue(e.matches(TrainingMode.Gym,"No equipment"),e.name)
         }
     }
     @Test fun machineExercisesHaveWeightedRowsAndStayOutOfHomeAndCalisthenics() {
         val machines=DemoExercises.filter{it.equipment=="Machine"}
-        assertEquals(14,machines.size)
+        assertEquals(15 + TrainingVariationCatalog.all.count { v -> DemoExercises.first { it.name == v.base }.equipment == "Machine" },machines.size)
         val state=PrototypeState().apply{guidedView=false};state.startWorkout(DemoRoutines.first{it.name=="Gym Machines"})
         machines.forEach { e->
             assertEquals(SetTracking.LoadAndReps,e.tracking(),e.name)
