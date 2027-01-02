@@ -808,6 +808,12 @@ fun PrototypeState.beginReviewedWorkout(routine:Routine,warmups:List<String>,coo
 @Composable fun GuidedWorkout(s:PrototypeState,n:Navigator,scroll:ScrollState){
     val feedback=rememberWorkoutFeedback()
     var index by remember(s.workoutName){mutableIntStateOf(s.nextUnfinishedExercise())}
+    LaunchedEffect(n.pendingWorkoutExercise) {
+        val pending = n.pendingWorkoutExercise ?: return@LaunchedEffect
+        val addedIndex = s.workoutExercises.indexOf(pending)
+        if (addedIndex >= 0) index = addedIndex
+        n.pendingWorkoutExercise = null
+    }
     index=index.coerceIn(0,s.workoutExercises.lastIndex)
     val name=s.workoutExercises[index];val exercise=s.exercises.find{it.name==name}?:Exercise(name,"Custom","Bodyweight")
     val tracking=exercise.tracking();val rows=s.rows(name)
@@ -858,6 +864,7 @@ fun PrototypeState.beginReviewedWorkout(routine:Routine,warmups:List<String>,coo
         }
     }
     Heading(exercise.displayName(),"${exercise.equipmentLabel()} · $logged/${rows.size} sets logged")
+    Primary("+ Add exercise", signal = true) { n.go(Route.Library, "workout") }
     var showGuidedSwap by remember(s.workoutName, name){mutableStateOf(false)}
     var showGuidedDemo by remember(s.workoutName, name){mutableStateOf(false)}
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp), itemVerticalAlignment=Alignment.CenterVertically) {
@@ -966,7 +973,6 @@ fun PrototypeState.beginReviewedWorkout(routine:Routine,warmups:List<String>,coo
     }
     Disclosure("Session options"){
         Field("Session notes · optional",s.workoutNotes, singleLine = false){s.workoutNotes=it}
-        Secondary("Add an exercise"){n.go(Route.Library,"workout")}
         Secondary("Use full list view"){s.guidedView=false;n.notify("Full list view enabled. Switch back anytime via Options.")}
         TextButton(onClick={n.confirm("Discard workout?","This removes the unfinished session.","Discard"){s.discardWorkout();n.root(Route.Train)}},modifier=Modifier.heightIn(min=48.dp)){Text("Discard workout", color = MaterialTheme.colorScheme.error)}
     }

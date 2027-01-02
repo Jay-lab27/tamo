@@ -44,6 +44,14 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
             293.66f, 440.00f, 349.23f, 523.25f, 440.00f, 392.00f, 349.23f, 329.63f,
             220.00f, 329.63f, 293.66f, 349.23f, 329.63f, 293.63f, 261.63f, 220.00f
         )
+        // A separate, more memorable upper-register phrase for the combat layer.
+        // Keeping it distinct from the counter-line avoids the old doubled-note sound.
+        private val COMBAT_MELODY = floatArrayOf(
+            880.00f, -1f, 783.99f, 698.46f, 880.00f, 1046.50f, 880.00f, -1f,
+            783.99f, 698.46f, 659.25f, -1f, 783.99f, 880.00f, 698.46f, -1f,
+            880.00f, 1046.50f, 1174.66f, 1046.50f, 880.00f, -1f, 783.99f, 698.46f,
+            659.25f, 698.46f, 783.99f, -1f, 880.00f, 783.99f, 698.46f, -1f
+        )
         // D Phrygian boss theme with haunting flat-2nd (Eb) tension
         private val BOSS_MELODY = floatArrayOf(
             587.33f, 622.25f, 587.33f, 440.00f, 466.16f, -1f, 587.33f, 622.25f,
@@ -106,6 +114,7 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
     private var musicTime = 0f
     private var duckLevel = 1f
     private var duckHold = 0f
+    private var layerBlend = 0f
 
     // Persistent kulintang envelope across rest notes so bells ring naturally across bars
     private var lastMelodyFreq = 587.33f
@@ -177,6 +186,8 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
         v.phase3 = 0f
         v.noiseLp = 0f
         v.lpCut = 0.28f
+        // Give each noise-based hit its own grain so repeated impacts do not phase-lock.
+        v.rngState = rng.nextInt()
 
         when (cue) {
             SoundCue.ButtonClick -> {
@@ -318,9 +329,12 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
         }
         val stepSec = 60f / bpm / 2f // eighth-note grid
         val twoPi = 2f * PI.toFloat()
+        val layerTarget = if (musicLayer >= 1) 1f else 0f
 
         for (i in 0 until count) {
             clockSec += dt
+            // Fade added combat percussion and counter-line in smoothly across a beat or two.
+            layerBlend += (layerTarget - layerBlend) * min(1f, dt * 2.8f)
 
             // Smooth MusicDuck (~10ms attack, ~380ms release)
             if (duckHold > 0f) {
@@ -341,7 +355,11 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
 
                 if (totalSteps != prevStep) {
                     prevStep = totalSteps
-                    val candidate = if (musicLayer == 2) BOSS_MELODY[step] else EXPLORE_MELODY[step]
+                    val candidate = when (musicLayer) {
+                        2 -> BOSS_MELODY[step]
+                        1 -> COMBAT_MELODY[step]
+                        else -> EXPLORE_MELODY[step]
+                    }
                     if (candidate > 0f) {
                         lastMelodyFreq = candidate
                         leadRingAge = 0f
@@ -351,15 +369,16 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
                 }
 
                 // Warm nocturnal fifth pad drone (always glues layers cleanly)
-                val padFreq = if (musicLayer == 2) 146.83f else 146.83f
-                val padFifth = if (musicLayer == 2 && (bar == 1 || bar == 2)) 233.08f else 220.00f
+                val roots = if (musicLayer == 2) BOSS_ROOTS else BASS_ROOTS
+                val padFreq = roots[bar] * 2f
+                // Open fifths move with the four-bar progression; boss bar two adds a tense tritone.
+                val padFifth = if (musicLayer == 2 && bar == 1) padFreq * 1.4142f else padFreq * 1.5f
                 pPad1 = (pPad1 + padFreq * dt) % 1f
                 pPad2 = (pPad2 + padFifth * dt) % 1f
                 val padSwell = 0.75f + 0.25f * sin(musicTime * 0.65f)
                 mSample += (sin(pPad1 * twoPi) + 0.75f * sin(pPad2 * twoPi)) * 0.09f * padSwell
 
                 // Agung deep tuned bass (quiet sustain in Explore, driving octave pulse in Combat/Boss)
-                val roots = if (musicLayer == 2) BOSS_ROOTS else BASS_ROOTS
                 val bFreq = roots[bar] * (if (musicLayer >= 1 && (step and 7) in setOf(2, 6)) 2f else 1f)
                 pBass = (pBass + bFreq * dt) % 1f
                 val bassGate = if (musicLayer == 0) {
@@ -367,7 +386,7 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
                 } else 1f
                 val bassEnv = (1f - stepPos * 0.55f) * bassGate
                 val bassWarm = sin(pBass * twoPi) + 0.26f * sin(pBass * 2f * twoPi)
-                mSample += bassWarm * bassEnv * (if (musicLayer == 0) 0.14f else 0.21f)
+                mSample += bassWarm * bassEnv * (0.14f + 0.07f * layerBlend)
 
                 // Kulintang bronze chime lead (smooth metallic sine-partials + ring across rests)
                 pLead = (pLead + lastMelodyFreq * dt) % 1f
@@ -378,12 +397,12 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
                 mSample += kulintang * ringEnv * (if (musicLayer == 2) 0.22f else 0.20f)
 
                 // Bamboo marimba / rondalla counter-pulse in Combat & Boss
-                if (musicLayer >= 1) {
+                if (layerBlend > 0.002f) {
                     val cFreq = COMBAT_COUNTER[step]
                     pCounter = (pCounter + cFreq * dt) % 1f
                     val cEnv = exp(-stepPos * 7.5f) * (1f - exp(-stepPos * 40f))
                     val marimba = sin(pCounter * twoPi) + 0.16f * sin(pCounter * 4f * twoPi) * exp(-stepPos * 12f)
-                    mSample += marimba * cEnv * (if (musicLayer == 2) 0.13f else 0.10f)
+                    mSample += marimba * cEnv * (if (musicLayer == 2) 0.13f else 0.10f) * layerBlend
 
                     // Dabakan drum & soft high-passed bamboo rim percussion
                     musicNoise = musicNoise xor (musicNoise shl 13)
@@ -398,9 +417,9 @@ class FolkloreAudioMixer(val sampleRate: Int = 44100) {
                         val uK = stepPos / 0.34f
                         val kFreq = 120f - 78f * uK
                         pKick = (pKick + kFreq * dt) % 1f
-                        mSample += sin(pKick * twoPi) * (1f - uK) * (if (musicLayer == 2) 0.26f else 0.20f)
+                        mSample += sin(pKick * twoPi) * (1f - uK) * (if (musicLayer == 2) 0.26f else 0.20f) * layerBlend
                     } else if ((step and 1) == 1 && stepPos < 0.09f) {
-                        mSample += crispHat * (1f - stepPos / 0.09f) * (if (musicLayer == 2) 0.11f else 0.07f)
+                        mSample += crispHat * (1f - stepPos / 0.09f) * (if (musicLayer == 2) 0.11f else 0.07f) * layerBlend
                     }
                 }
             }

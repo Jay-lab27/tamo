@@ -42,6 +42,7 @@ class Navigator(initial: Screen? = null) {
     var backGuard by mutableStateOf<(() -> Boolean)?>(null)
     val current get() = stack.last()
     var prepExerciseOrder by mutableStateOf<List<String>?>(null)
+    var pendingWorkoutExercise by mutableStateOf<String?>(null)
     val prepWarmups = mutableStateListOf<String>()
     val prepCooldowns = mutableStateListOf<String>()
     fun go(route: Route, arg: String = "") {
@@ -629,18 +630,21 @@ fun sectionName(r: Route): String = when(r) {
 }
 @Composable
 private fun BottomTabs(nav: Navigator) {
+    val systemNavigation = rememberSystemNavigationMode()
+    val buttonNavigation = systemNavigation == SystemNavigationMode.Buttons
     val reduced = LocalReducedMotion.current
     val haptics = LocalHapticFeedback.current
     val dur = TamoMotion.duration(TamoMotion.FastMs, reduced)
     val flexStyle = LocalTamoFlexTheme.current
-    val dockShape = RoundedCornerShape((flexStyle.cardRadius + 6.dp).coerceAtLeast(16.dp))
+    val dockShape = if (buttonNavigation) RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+        else RoundedCornerShape((flexStyle.cardRadius + 6.dp).coerceAtLeast(16.dp))
     val tabShape = RoundedCornerShape(flexStyle.cardRadius.coerceAtLeast(12.dp))
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Color.Transparent)
+            .background(if (buttonNavigation) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent)
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = if (buttonNavigation) 0.dp else 12.dp, vertical = if (buttonNavigation) 0.dp else 8.dp)
     ) {
         Row(
             Modifier

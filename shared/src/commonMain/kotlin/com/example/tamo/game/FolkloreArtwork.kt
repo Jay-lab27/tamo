@@ -36,6 +36,10 @@ internal fun weaponProfile(id: WeaponId): WeaponDisplayProfile = when (id) {
     WeaponId.AncestralFlame -> WeaponDisplayProfile("Solar Hearth", Color(0xFFFF6E38), 88, 70, 76, 72)
     WeaponId.Sumpit -> WeaponDisplayProfile("Venom Reed", Color(0xFF34D399), 60, 88, 82, 92)
     WeaponId.Sibat -> WeaponDisplayProfile("War Pike", Color(0xFFFFA94D), 84, 74, 90, 78)
+    WeaponId.Kampilan -> WeaponDisplayProfile("Heavy Cleave", Color(0xFFFFB94D), 96, 38, 92, 48)
+    WeaponId.Pana -> WeaponDisplayProfile("Hawk Archer", Color(0xFF9AFF80), 92, 44, 100, 36)
+    WeaponId.Latigo -> WeaponDisplayProfile("Storm Lash", Color(0xFFFF8A72), 48, 96, 92, 86)
+    WeaponId.Kalasag -> WeaponDisplayProfile("Spirit Guard", Color(0xFF4FB3FF), 44, 58, 58, 100)
 }
 
 internal fun skillElementColor(skill: ActiveSkillId): Color = when (skill) {
@@ -379,6 +383,46 @@ internal fun FolkloreWeaponShowcaseVfx(
                     if (st >= 3) qDot(bx, by, 0.65f, Color.White.copy(alpha = 0.95f * al))
                 }
                 drawQuantizedRing(p2x, p2y, s * (0.08f + u * 0.16f), px * 0.75f, secondary.copy(alpha = 0.65f * al), stepDeg = 45)
+            }
+            WeaponId.Kampilan -> {
+                val swing = (cycle * 1.1f).coerceIn(0f, 1f)
+                val alpha = (1f - swing).coerceIn(0f, 1f)
+                val arcDeg = -155f + swing * 260f
+                for (step in -7..7) {
+                    val a = (arcDeg + step * 8f) * (PI.toFloat() / 180f)
+                    val rr = s * (0.30f + (7 - kotlin.math.abs(step)) * 0.012f)
+                    qDot(cx + cos(a) * rr, cy + sin(a) * rr, 1.55f, accent.copy(alpha = 0.84f * alpha))
+                    if (step % 2 == 0) qDot(cx + cos(a) * rr * 0.88f, cy + sin(a) * rr * 0.88f, 0.72f, Color.White.copy(alpha = alpha))
+                }
+            }
+            WeaponId.Pana -> {
+                val flight = cycle
+                for (feather in 0..2) {
+                    val u = (flight + feather * 0.18f) % 1f
+                    val x = cx - s * 0.28f + u * s * 0.56f
+                    val y = cy + s * 0.20f - u * s * 0.55f
+                    qDot(x, y, 1.2f, Color(0xFF9AFF80).copy(alpha = (1f - u) * 0.9f))
+                    qDot(x - px, y + px, 0.72f, accent.copy(alpha = (1f - u) * 0.75f))
+                }
+                drawQuantizedRing(cx + s * 0.30f, cy - s * 0.30f, s * (0.08f + flight * 0.12f), px * 0.7f, accent.copy(alpha = 0.45f * (1f - flight)), stepDeg = 45)
+            }
+            WeaponId.Latigo -> {
+                val lash = cycle
+                val arc = -205f + lash * 300f
+                val alpha = 1f - lash
+                for (step in 0..12) {
+                    val a = (arc + step * 8f) * (PI.toFloat() / 180f)
+                    val rr = s * (0.16f + step * 0.025f)
+                    qDot(cx + cos(a) * rr, cy + sin(a) * rr, 1.25f, accent.copy(alpha = alpha * (1f - step * 0.035f)))
+                }
+            }
+            WeaponId.Kalasag -> {
+                val pulse = 1f - cycle
+                drawQuantizedRing(cx, cy, s * (0.22f + cycle * 0.20f), px, accent.copy(alpha = pulse * 0.55f), stepDeg = 22, phaseOffset = phase * 0.3f)
+                for (i in 0..5) {
+                    val a = phase + i * (PI.toFloat() / 3f)
+                    qDot(cx + cos(a) * s * 0.31f, cy + sin(a) * s * 0.31f, 1.1f, Color.White.copy(alpha = pulse * 0.8f))
+                }
             }
         }
     }

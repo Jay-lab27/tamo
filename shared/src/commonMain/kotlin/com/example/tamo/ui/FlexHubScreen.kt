@@ -367,6 +367,8 @@ private fun FlexOverviewTab(
         }
     }
 
+    FlexQuickAccess(s, n, onJump)
+
     // Instant "READY TO FLEX" Live Card Showcase & 1-Tap Gym-Ready Launchers (Auto-detected from Today's Schedule / Activity)
     val todayFlex = remember(s.savedWorkouts.size, s.savedActivities.size, s.plans.size, s.restDays.size, s.workoutActive, s.workoutName) {
         s.resolveTodayFlex()
@@ -885,6 +887,30 @@ private fun FlexActivitiesTab(
 
 @Composable
 private fun FlexRoutesTab(s: PrototypeState, n: Navigator) {
+    val cache = LocalMapTileCache.current.state
+    if (cache.supported) {
+        Panel(compact = true) {
+            Kicker("MAP READINESS", red = true)
+            Text(
+                when {
+                    !s.onlineMapTiles -> "Online maps are off"
+                    cache.isClearing -> "Updating map cache"
+                    !cache.isOnline && cache.tileCount > 0 -> "Offline · cached maps available"
+                    !cache.isOnline -> "Offline · no cached tiles yet"
+                    else -> "Online · automatic map caching ready"
+                },
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "${formatMapCacheSize(cache.cachedBytes)} stored. Nearby map tiles can load from the cache when you return. Coverage depends on the area and zoom.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (!s.onlineMapTiles) {
+                Secondary("Enable online maps") { s.onlineMapTiles = true }
+            }
+        }
+    }
     val mono = LocalTamoType.current.mono
     val imperial = s.units == "Imperial"
     val distUnit = if (imperial) "mi" else "km"

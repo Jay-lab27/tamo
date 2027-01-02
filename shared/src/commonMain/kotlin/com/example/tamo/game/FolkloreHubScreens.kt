@@ -586,7 +586,7 @@ internal fun FolkloreCharacterSelectScreen(
     val currentIdx = weapons.indexOf(starter).coerceAtLeast(0)
     val activeWeapon = weapons[currentIdx]
     val profile = weaponProfile(activeWeapon)
-    val activeSkill = meta.selectedActiveSkill
+    val activeSkill = meta.equippedActiveSkills.firstOrNull() ?: meta.selectedActiveSkill
     val skillColor = skillElementColor(activeSkill)
     val matchingSynergies = WeaponSynergies.filter { it.weaponA == activeWeapon || it.weaponB == activeWeapon }
     var previewEvolved by remember(activeWeapon) { mutableStateOf(false) }
@@ -782,6 +782,26 @@ internal fun FolkloreCharacterSelectScreen(
                 HeroStatBar("CADENCE", "${profile.speedPct}%", profile.speedPct / 100f, palette.ivoryText, palette)
                 HeroStatBar("REACH", "${profile.reachPct}%", profile.reachPct / 100f, palette.ivoryText, palette)
                 HeroStatBar("CONTROL", "${profile.controlPct}%", profile.controlPct / 100f, palette.ivoryText, palette)
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                listOf(
+                    Triple("EDGE", activeWeapon.strength, profile.elementColor),
+                    Triple("TRADEOFF", activeWeapon.weakness, Color(0xFFFF8A72))
+                ).forEach { (label, copy, accent) ->
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(FolkloreCardShape)
+                            .background(palette.stonePanel)
+                            .border(1.dp, accent.copy(alpha = 0.38f), FolkloreCardShape)
+                            .padding(horizontal = 11.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(label, fontFamily = mono, fontSize = 8.5.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.Bold, color = accent)
+                        Text(copy, fontSize = 11.5.sp, lineHeight = 15.sp, color = palette.ivoryText)
+                    }
+                }
             }
 
             // Evolution Path & Synergies Card
@@ -998,13 +1018,21 @@ internal fun FolkloreCharacterSelectScreen(
                                 .border(1.dp, palette.dawnCrimson.copy(alpha = 0.75f), CircleShape)
                                 .clickable {
                                     state.gameStarter = activeArch.defaultWeapon.name
-                                    meta.selectedActiveSkill = activeArch.defaultActive
+                                    if (activeArch.defaultActive in meta.unlockedActiveSkills) {
+                                        meta.setPrimaryActiveSkill(activeArch.defaultActive)
+                                    }
                                     state.touchFolkloreMeta()
                                     audio.play(SoundCue.ButtonClick)
                                 }
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
-                            Text("USE SIGNATURE KIT", fontFamily = mono, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = palette.dawnCrimson)
+                            Text(
+                                if (activeArch.defaultActive in meta.unlockedActiveSkills) "USE SIGNATURE KIT" else "SIGNATURE SKILL · BUY BELOW",
+                                fontFamily = mono,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.dawnCrimson
+                            )
                         }
                     }
                 }
@@ -1012,51 +1040,120 @@ internal fun FolkloreCharacterSelectScreen(
 
             HorizontalDivider(color = palette.engravedBorder)
 
-            // Active Skill Selector (Decoupled from Hero Archetype!)
+            // Skills and purchasable active-skill slots
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("ACTIVE SKILL", fontFamily = mono, fontSize = 9.5.sp, color = palette.slateAsh)
-                    Text("${activeSkill.title.uppercase()} · ${activeSkill.cooldownSec.toInt()}S CD", fontFamily = mono, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = skillColor)
+                    Text("ACTIVE SKILLS", fontFamily = mono, fontSize = 9.5.sp, color = palette.slateAsh)
+                    Text(
+                        "${meta.equippedActiveSkills.size}/${meta.unlockedSkillSlots} EQUIPPED · ${meta.unlockedActiveSkills.size}/${ActiveSkillId.entries.size} OWNED",
+                        fontFamily = mono,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = skillColor
+                    )
+                }
+                val nextSlot = meta.unlockedSkillSlots + 1
+                val slotCost = when (nextSlot) { 2 -> 220; 3 -> 460; 4 -> 820; else -> 0 }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(FolklorePillShape)
+                        .background(palette.stonePanel)
+                        .border(1.dp, palette.engravedBorder, FolklorePillShape)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("SKILL SLOTS · ${meta.unlockedSkillSlots}/4", fontFamily = mono, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = palette.ivoryText)
+                        Text("BALANCE · ${state.coins} COINS", fontFamily = mono, fontSize = 8.sp, color = palette.slateAsh)
+                    }
+                    val canBuySlot = nextSlot <= 4 && state.coins >= slotCost
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(if (canBuySlot) Color(0xFF1A231D) else Color.Black)
+                            .border(1.dp, if (canBuySlot) UncommonGreen else palette.engravedBorder, CircleShape)
+                            .clickable(enabled = canBuySlot) {
+                                state.coins -= slotCost
+                                meta.unlockedSkillSlots = nextSlot
+                                state.touchFolkloreMeta()
+                                audio.play(SoundCue.CoinPickup)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            if (nextSlot <= 4) "UNLOCK ${nextSlot} · ${slotCost}C" else "ALL SLOTS OPEN",
+                            fontFamily = mono,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (canBuySlot) UncommonGreen else palette.mutedDim
+                        )
+                    }
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActiveSkillId.entries.forEach { sk ->
-                        val isSel = activeSkill == sk
+                        val owned = sk in meta.unlockedActiveSkills
+                        val equipped = sk in meta.equippedActiveSkills
+                        val canEquip = owned && !equipped && meta.equippedActiveSkills.size < meta.unlockedSkillSlots
+                        val canBuy = !owned && state.coins >= sk.costCoins
                         val col = skillElementColor(sk)
-                        Row(
+                        Column(
                             Modifier
-                                .heightIn(min = 44.dp)
+                                .width(154.dp)
                                 .clip(FolklorePillShape)
-                                .background(if (isSel) col.copy(alpha = 0.16f) else palette.stonePanel)
-                                .border(1.2.dp, if (isSel) col else palette.engravedBorder, FolklorePillShape)
-                                .clickable {
-                                    meta.selectedActiveSkill = sk
-                                    state.touchFolkloreMeta()
-                                    audio.play(SoundCue.ButtonClick)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .background(if (equipped) col.copy(alpha = 0.13f) else palette.stonePanel)
+                                .border(1.2.dp, if (equipped) col else palette.engravedBorder, FolklorePillShape)
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            FolkloreSkillGraphic(sk, size = 24.dp)
-                            Column {
-                                Text(
-                                    sk.title,
-                                    fontFamily = head,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSel) palette.ivoryText else palette.slateAsh
-                                )
-                                Text(
-                                    "${sk.cooldownSec.toInt()}s cooldown",
-                                    fontFamily = mono,
-                                    fontSize = 8.5.sp,
-                                    color = if (isSel) col else palette.mutedDim
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                FolkloreSkillGraphic(sk, size = 25.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(sk.title, fontFamily = head, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.ivoryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${sk.cooldownSec.toInt()}s CD · ${sk.costCoins}c", fontFamily = mono, fontSize = 8.sp, color = col)
+                                }
+                            }
+                            Text(sk.blurb, fontSize = 10.sp, lineHeight = 13.sp, color = palette.slateAsh, minLines = 2, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            val action = when {
+                                equipped && meta.equippedActiveSkills.size == 1 -> "ONLY EQUIPPED SKILL"
+                                equipped -> "REMOVE FROM SLOTS"
+                                canEquip -> "EQUIP IN OPEN SLOT"
+                                owned -> "BUY ANOTHER SLOT TO EQUIP"
+                                canBuy -> "BUY FOR ${sk.costCoins} COINS"
+                                else -> "NEED ${sk.costCoins - state.coins} MORE COINS"
+                            }
+                            val actionEnabled = equipped && meta.equippedActiveSkills.size > 1 || canEquip || canBuy
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(CircleShape)
+                                    .background(if (actionEnabled) col.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.65f))
+                                    .border(1.dp, if (actionEnabled) col.copy(alpha = 0.75f) else palette.engravedBorder, CircleShape)
+                                    .clickable(enabled = actionEnabled) {
+                                        when {
+                                            equipped -> meta.removeActiveSkill(sk)
+                                            owned -> meta.equipActiveSkill(sk)
+                                            else -> {
+                                                state.coins -= sk.costCoins
+                                                meta.unlockedActiveSkills += sk
+                                                meta.equipActiveSkill(sk)
+                                                audio.play(SoundCue.CoinPickup)
+                                            }
+                                        }
+                                        meta.selectedActiveSkill = meta.equippedActiveSkills.firstOrNull() ?: meta.selectedActiveSkill
+                                        state.touchFolkloreMeta()
+                                        if (owned) audio.play(SoundCue.ButtonClick)
+                                    }
+                                    .padding(horizontal = 7.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(action, fontFamily = mono, fontSize = 7.2.sp, fontWeight = FontWeight.Bold, color = if (actionEnabled) col else palette.mutedDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
-                Text(activeSkill.blurb, fontSize = 11.5.sp, color = palette.slateAsh, lineHeight = 16.sp)
+                Text("The first active skill is free. Buy skills and up to three extra slots with run coins.", fontSize = 10.5.sp, color = palette.mutedDim, lineHeight = 14.sp)
             }
 
             HorizontalDivider(color = palette.engravedBorder)

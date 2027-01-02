@@ -128,7 +128,7 @@ fun FolkloreGameScreen(state: PrototypeState, nav: Navigator, previewArg: String
         WeaponId.entries.firstOrNull { it.name == state.gameStarter } ?: WeaponId.Asin
     }
     val hero = remember(
-        runId, starter, meta.selectedArchetype, meta.selectedActiveSkill, state.gameMightRank, state.gameSpeedRank,
+        runId, starter, meta.selectedArchetype, meta.selectedActiveSkill, meta.equippedActiveSkills.toList(), state.gameMightRank, state.gameSpeedRank,
         state.gameHpRank, state.gameMagnetRank, state.gameLuckRank, state.gameRevivalRank
     ) {
         val st = state.companionStats
@@ -146,7 +146,8 @@ fun FolkloreGameScreen(state: PrototypeState, nav: Navigator, previewArg: String
             bonusLuckPct = state.gameLuckRank * 12,
             revivals = state.gameRevivalRank,
             archetype = meta.selectedArchetype,
-            activeSkill = meta.selectedActiveSkill
+            activeSkill = meta.selectedActiveSkill,
+            activeSkills = meta.equippedActiveSkills.take(meta.unlockedSkillSlots.coerceIn(1, 4)).ifEmpty { listOf(meta.selectedActiveSkill) }
         )
     }
 
@@ -1023,15 +1024,32 @@ private fun GameWorld(
             onPause = onPause
         )
 
+        @Suppress("UNUSED_EXPRESSION") hud
+        val enteringBoss = engine.currentBossType?.takeIf {
+            engine.bossAlive && engine.currentBossPhase == 0 && !paused && engine.state == RunState.Playing
+        }
+        if (enteringBoss != null) {
+            atlas.enemies[enteringBoss]?.let { sprite ->
+                BossEntranceCinematic(enteringBoss, sprite.a, state.reducedMotion)
+            }
+        }
+
         // LOWER THUMB ZONE: Bottom-Left Active Abilities Dock + Bottom-Right Radial Cooldown Skill Orb
         @Suppress("UNUSED_EXPRESSION") hud
         val wList = engine.weapons.entries.toList()
         val pList = engine.passives.entries.toList()
+        val equippedSkills = engine.hero.activeSkills.take(4)
+        val skillButtonSize = if (equippedSkills.size == 1) when (state.gameButtonSize) {
+            0 -> 54.dp
+            2 -> 74.dp
+            else -> 64.dp
+        } else 50.dp
+        val skillDockReserve = skillButtonSize * equippedSkills.size + 6.dp * (equippedSkills.size - 1).coerceAtLeast(0) + 26.dp
         Row(
             Modifier
                 .align(Alignment.BottomStart)
                 .safeDrawingPadding()
-                .padding(start = 12.dp, bottom = 14.dp, end = 92.dp)
+                .padding(start = 12.dp, bottom = 14.dp, end = skillDockReserve)
                 .clip(FolklorePillShape)
                 .background(Color.Black.copy(alpha = 0.80f))
                 .border(1.dp, palette.engravedBorder, FolklorePillShape)
@@ -1061,58 +1079,53 @@ private fun GameWorld(
             }
         }
 
-        val cd = engine.activeCooldown
-        val maxCd = (engine.hero.activeSkill.cooldownSec * engine.cooldownMul).coerceAtLeast(1f)
-        val ready = cd <= 0.05f
-        val cdFrac = if (ready) 1f else (1f - (cd / maxCd).coerceIn(0f, 1f))
-        val skillAccent = skillElementColor(engine.hero.activeSkill)
-        val skillSize = when (state.gameButtonSize) {
-            0 -> 54.dp
-            2 -> 74.dp
-            else -> 64.dp
-        }
-        Box(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .safeDrawingPadding()
-                .padding(end = 14.dp, bottom = 14.dp)
-                .size(skillSize)
-                .clip(CircleShape)
-                .background(if (ready) palette.stonePanel else Color.Black.copy(alpha = 0.84f))
-                .clickable(enabled = ready && !paused && engine.state == RunState.Playing) {
-                    engine.triggerActiveSkill()
-                },
-            contentAlignment = Alignment.Center
+        Row(
+            Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end = 14.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-                drawCircle(palette.engravedBorder, style = stroke)
-                if (ready) {
-                    drawCircle(
-                        brush = Brush.radialGradient(listOf(skillAccent.copy(alpha = 0.28f), Color.Transparent)),
-                        radius = size.minDimension * 0.48f
-                    )
+            equippedSkills.forEachIndexed { index, skill ->
+                val cd = engine.activeCooldownFor(skill)
+                val maxCd = (skill.cooldownSec * engine.cooldownMul).coerceAtLeast(1f)
+                val ready = cd <= 0.05f
+                val cdFrac = if (ready) 1f else (1f - (cd / maxCd).coerceIn(0f, 1f))
+                val skillAccent = skillElementColor(skill)
+                Box(
+                    Modifier
+                        .size(skillButtonSize)
+                        .clip(CircleShape)
+                        .background(if (ready) palette.stonePanel else Color.Black.copy(alpha = 0.84f))
+                        .clickable(enabled = ready && !paused && engine.state == RunState.Playing) {
+                            engine.triggerActiveSkill(skill)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val stroke = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                        drawCircle(palette.engravedBorder, style = stroke)
+                        if (ready) drawCircle(
+                            brush = Brush.radialGradient(listOf(skillAccent.copy(alpha = 0.28f), Color.Transparent)),
+                            radius = size.minDimension * 0.48f
+                        )
+                        drawArc(
+                            color = if (ready) skillAccent else Color.White.copy(alpha = 0.85f),
+                            startAngle = -90f,
+                            sweepAngle = 360f * cdFrac,
+                            useCenter = false,
+                            style = stroke
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        FolkloreSkillGraphic(skill = skill, size = if (skillButtonSize > 60.dp) 28.dp else 20.dp)
+                        Text(
+                            if (ready) "${index + 1}" else "${cd.roundToInt()}s",
+                            fontFamily = LocalTamoType.current.mono,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (ready) Color.White else palette.slateAsh
+                        )
+                    }
                 }
-                drawArc(
-                    color = if (ready) skillAccent else Color.White.copy(alpha = 0.85f),
-                    startAngle = -90f,
-                    sweepAngle = 360f * cdFrac,
-                    useCenter = false,
-                    style = stroke
-                )
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                FolkloreSkillGraphic(
-                    skill = engine.hero.activeSkill,
-                    size = if (state.gameButtonSize == 2) 28.dp else 23.dp
-                )
-                Text(
-                    if (ready) "SKILL" else "${cd.roundToInt()}s",
-                    fontFamily = LocalTamoType.current.mono,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (ready) Color.White else palette.slateAsh
-                )
             }
         }
     }
@@ -2247,6 +2260,7 @@ private fun ResultOverlay(
 ) {
     @Suppress("UNUSED_EXPRESSION") revision
     val win = engine.won
+    val resultEntrance = cinematicProgress("result-$win", state.reducedMotion || win, 650)
     val mono = LocalTamoType.current.mono
     val head = LocalTamoType.current.heading
     val claimFocus = remember { FocusRequester() }
@@ -2272,6 +2286,7 @@ private fun ResultOverlay(
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } },
         contentAlignment = Alignment.Center
     ) {
+        if (!win) DefeatCinematicBackdrop(state.reducedMotion, palette.dawnCrimson)
         if (win) {
             val (vRarity, vAccent) = when (engine.config.victoryEffect) {
                 VictoryEffectId.DawnRays -> Rarity.Uncommon to GoldC
@@ -2296,6 +2311,10 @@ private fun ResultOverlay(
             Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .graphicsLayer {
+                    alpha = if (win) 1f else resultEntrance
+                    translationY = if (win) 0f else (1f - resultEntrance) * 24.dp.toPx()
+                }
                 .safeDrawingPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 28.dp),
@@ -2334,6 +2353,17 @@ private fun ResultOverlay(
                 fontSize = 30.sp,
                 color = Color.White
             )
+
+            if (!win) {
+                Text(
+                    "THE RUN HAS ENDED",
+                    fontFamily = mono,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.sp,
+                    color = palette.dawnCrimson
+                )
+            }
 
             Text(
                 if (win) "${engine.config.mode.title} Cleared · ${engine.bossesSlainCount} Bosses Defeated"
@@ -2863,6 +2893,16 @@ private fun DrawScope.drawWorld(
                         }
                         val deg = atan2(p.vy, p.vx) * 180f / PI.toFloat() + 45f
                         rotate(deg, Offset(p.x, p.y)) { drawPixel(atlas.sibat, p.x, p.y, 1.25f) }
+                    }
+                    8 -> {
+                        for (st in 1..4) {
+                            val dist = st * 5.5f
+                            val sz = (4.2f - st * 0.55f).coerceAtLeast(2f)
+                            val trail = if (p.evolved) GoldC else Color(0xFF9AFF80)
+                            drawRect(trail.copy(alpha = 0.82f - st * 0.14f), Offset(p.x + tx * dist - sz * 0.5f, p.y + ty * dist - sz * 0.5f), Size(sz, sz))
+                        }
+                        val arrowDeg = atan2(p.vy, p.vx) * 180f / PI.toFloat() + 45f
+                        rotate(arrowDeg, Offset(p.x, p.y)) { drawPixel(atlas.panaArrow, p.x, p.y, if (p.evolved) 1.2f else 1.0f) }
                     }
                     else -> {
                         drawPixelRing(p.x, p.y, 8f, Color(0xFFB54DFF).copy(alpha = 0.55f), pxSize = 2f, stepDeg = 90, phaseOffset = e.time * 4f)

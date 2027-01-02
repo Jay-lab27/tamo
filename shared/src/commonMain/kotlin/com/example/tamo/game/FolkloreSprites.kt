@@ -251,6 +251,78 @@ internal object WeaponPixelArt {
             "................",
             "................"
         )
+        WeaponId.Kampilan -> listOf(
+            ".......oooo.....",
+            "......oggggo....",
+            ".....ogyyyygo...",
+            "....ogyyyyyygo..",
+            "...ogyyyyyyyygo.",
+            "..ogyyyyyyyyygo.",
+            ".ogyyyyyyyyygo..",
+            "ogyyyyyyyyygo...",
+            "oggggggggggo....",
+            "...ouuuuuo......",
+            "....ouUuo.......",
+            ".....ouuo.......",
+            "......ouo.......",
+            ".......oo.......",
+            "................",
+            "................"
+        )
+        WeaponId.Pana -> listOf(
+            "......oooo......",
+            ".....ogyygo.....",
+            "....og...ygo....",
+            "...og.....ygo...",
+            "..og.......ygo..",
+            ".og.........ygo.",
+            "og...........ygo",
+            "og.....ou....ygo",
+            ".og...ouUo...ygo.",
+            "..og..ouUo..ygo..",
+            "...og.ouUo.ygo...",
+            "....ogouUoygo....",
+            ".....oggggo......",
+            "......oooo.......",
+            "................",
+            "................"
+        )
+        WeaponId.Latigo -> listOf(
+            "...........oooo.",
+            "..........ouuUo.",
+            ".........ouUuo..",
+            "........ouUuo...",
+            ".......ouUuo....",
+            "......ouUuo.....",
+            ".....ouUuo......",
+            "....ouUuo.......",
+            "...ouUuo........",
+            "..ouUuo.........",
+            ".ouUuo..........",
+            "ouUuo...........",
+            "ouuo............",
+            ".oo.............",
+            "................",
+            "................"
+        )
+        WeaponId.Kalasag -> listOf(
+            "......oooo......",
+            "....oobBBboo....",
+            "...obBBBBBBbo...",
+            "..obBBwwwwBBbo..",
+            ".obBBwwggwwBBbo.",
+            ".obBBwwggwwBBbo.",
+            "..obBBwwwwBBbo..",
+            "...obBBBBBBbo...",
+            "....obBBBBbo....",
+            ".....obBBbo.....",
+            "......obbo......",
+            ".......oo.......",
+            "................",
+            "................",
+            "................",
+            "................"
+        )
     }
 
     fun flightPattern(weapon: WeaponId): List<String> = when (weapon) {
@@ -283,6 +355,22 @@ internal object WeaponPixelArt {
             "oroo........",
             "ooo.........",
             "............"
+        )
+        WeaponId.Pana -> listOf(
+            "............oo",
+            "...........oSw",
+            "..........oSSs",
+            ".........oSSs.",
+            "........oSSs..",
+            ".......oSSs...",
+            "......oSSs....",
+            ".....oSSs.....",
+            "....oSSs......",
+            "...oSSs.......",
+            "..oSSs........",
+            ".oSSs.........",
+            "oSSs..........",
+            "oooo.........."
         )
         else -> uiPattern(weapon)
     }
@@ -665,6 +753,11 @@ internal class FolkloreAtlas {
     val ancestralFlame: ImageBitmap
     val sumpit: ImageBitmap
     val sibat: ImageBitmap
+    val kampilan: ImageBitmap
+    val pana: ImageBitmap
+    val panaArrow: ImageBitmap
+    val latigo: ImageBitmap
+    val kalasag: ImageBitmap
     val spiritBolt: ImageBitmap
     val bossOrb: ImageBitmap
 
@@ -1015,6 +1108,11 @@ internal class FolkloreAtlas {
         ancestralFlame = bake(WeaponPixelArt.uiPattern(WeaponId.AncestralFlame), WeaponPixelArt.PALETTE)
         sumpit = bake(WeaponPixelArt.flightPattern(WeaponId.Sumpit), WeaponPixelArt.PALETTE)
         sibat = bake(WeaponPixelArt.uiPattern(WeaponId.Sibat), WeaponPixelArt.PALETTE)
+        kampilan = bake(WeaponPixelArt.uiPattern(WeaponId.Kampilan), WeaponPixelArt.PALETTE)
+        pana = bake(WeaponPixelArt.uiPattern(WeaponId.Pana), WeaponPixelArt.PALETTE)
+        panaArrow = bake(WeaponPixelArt.flightPattern(WeaponId.Pana), WeaponPixelArt.PALETTE)
+        latigo = bake(WeaponPixelArt.uiPattern(WeaponId.Latigo), WeaponPixelArt.PALETTE)
+        kalasag = bake(WeaponPixelArt.uiPattern(WeaponId.Kalasag), WeaponPixelArt.PALETTE)
 
         val itemPal = mapOf(
             'o' to Color(0xFF0E131A),

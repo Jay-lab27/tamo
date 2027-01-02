@@ -106,6 +106,10 @@ internal fun shortWeaponLabel(w: WeaponId): String = when (w) {
     WeaponId.AncestralFlame -> "FLAME"
     WeaponId.Sumpit -> "SUMPIT"
     WeaponId.Sibat -> "SIBAT"
+    WeaponId.Kampilan -> "KAMPILAN"
+    WeaponId.Pana -> "PANA"
+    WeaponId.Latigo -> "LATIGO"
+    WeaponId.Kalasag -> "KALASAG"
 }
 
 internal fun rarityColor(r: Rarity): Color = when (r) {
@@ -133,6 +137,10 @@ internal fun weaponSprite(atlas: FolkloreAtlas, id: WeaponId): ImageBitmap = whe
     WeaponId.AncestralFlame -> atlas.ancestralFlame
     WeaponId.Sumpit -> atlas.sumpit
     WeaponId.Sibat -> atlas.sibat
+    WeaponId.Kampilan -> atlas.kampilan
+    WeaponId.Pana -> atlas.pana
+    WeaponId.Latigo -> atlas.latigo
+    WeaponId.Kalasag -> atlas.kalasag
 }
 
 internal fun passiveSprite(atlas: FolkloreAtlas, id: PassiveId): ImageBitmap = when (id) {

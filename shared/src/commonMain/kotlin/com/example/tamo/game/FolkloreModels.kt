@@ -277,31 +277,38 @@ enum class WeaponId(
     val evolvedTitle: String,
     val blurb: String,
     val evolveBlurb: String,
-    val partner: PassiveId
+    val partner: PassiveId,
+    val strength: String,
+    val weakness: String
 ) {
-    Asin("Asin", "Banal na Asin", "Hurls salt at the nearest creature.", "Holy salt: pierces & fires rapid bursts.", PassiveId.Lakas),
-    Anting("Anting-Anting", "Agimat ng Hari", "Amulets orbit and burn foes.", "More amulets, permanent wide orbit.", PassiveId.Mata),
-    Bolo("Itak", "Itak ng Lakan", "Slashes in the direction you face.", "Twin blood-moon slashes, wide reach.", PassiveId.Kamay),
-    Bawang("Bawang", "Bawang ng Babaylan", "Garlic ward repels & damages foes.", "Huge blessed ward that steals life.", PassiveId.Buhay),
-    Kidlat("Kidlat", "Kidlat ni Bathala", "Lightning strikes random foes.", "Chain storm bolts with wide shock.", PassiveId.Bilis),
-    Balisong("Balisong", "Balisong ng Kidlat", "Fires piercing blades where you face.", "Endless high-speed blade stream.", PassiveId.Kambal),
-    Tubig("Banal na Tubig", "Bukal ng Buhay", "Tosses flasks into burning puddles.", "Huge sacred pools that scorch.", PassiveId.Batobalani),
-    AnitoSpirit("Anito Spirit", "Bathala's Legion", "Summons spirits that home in on nearby monsters.", "Twin golden spirit guardians pierce crowds.", PassiveId.Aral),
-    AncestralFlame("Ancestral Flame", "Apolaki's Inferno", "Launches fire-bolts that ignite lingering embers.", "Solar fireballs erupt into scorching rings.", PassiveId.Sigla),
-    Sumpit("Kawayan Sumpit", "Sumpit ng Kamandag", "Fires toxic darts that weaken & slow enemies.", "Volley of venom darts explodes in toxic mist.", PassiveId.Kalasag),
-    Sibat("Sibat", "Sibat ni Lapu-Lapu", "Pierces lines of foes with long-reach spear thrusts.", "Radiant war-spears launch forward with shockwaves.", PassiveId.Lakas)
+    Asin("Asin", "Banal na Asin", "Hurls salt at the nearest creature.", "Holy salt: pierces & fires rapid bursts.", PassiveId.Lakas, "Quick homing shots", "Low impact per hit"),
+    Anting("Anting-Anting", "Agimat ng Hari", "Amulets orbit and burn foes.", "More amulets, permanent wide orbit.", PassiveId.Mata, "Reliable close defense", "Cannot reach distant foes"),
+    Bolo("Itak", "Itak ng Lakan", "Slashes in the direction you face.", "Twin blood-moon slashes, wide reach.", PassiveId.Kamay, "Strong front arc", "Needs good facing"),
+    Bawang("Bawang", "Bawang ng Babaylan", "Garlic ward repels & damages foes.", "Huge blessed ward that steals life.", PassiveId.Buhay, "Excellent crowd control", "Short range, slow boss damage"),
+    Kidlat("Kidlat", "Kidlat ni Bathala", "Lightning strikes random foes.", "Chain storm bolts with wide shock.", PassiveId.Bilis, "Huge burst and splash", "Slow, less predictable strikes"),
+    Balisong("Balisong", "Balisong ng Kidlat", "Fires piercing blades where you face.", "Endless high-speed blade stream.", PassiveId.Kambal, "Fast piercing stream", "Narrow line of fire"),
+    Tubig("Banal na Tubig", "Bukal ng Buhay", "Tosses flasks into burning puddles.", "Huge sacred pools that scorch.", PassiveId.Batobalani, "Controls space with pools", "Slow setup and travel"),
+    AnitoSpirit("Anito Spirit", "Bathala's Legion", "Summons spirits that home in on nearby monsters.", "Twin golden spirit guardians pierce crowds.", PassiveId.Aral, "Tracks nearby targets", "Low burst against one foe"),
+    AncestralFlame("Ancestral Flame", "Apolaki's Inferno", "Launches fire-bolts that ignite lingering embers.", "Solar fireballs erupt into scorching rings.", PassiveId.Sigla, "Burn spreads over time", "Needs time to reach full damage"),
+    Sumpit("Kawayan Sumpit", "Sumpit ng Kamandag", "Fires toxic darts that weaken & slow enemies.", "Volley of venom darts explodes in toxic mist.", PassiveId.Kalasag, "Poison and slow pressure", "Small darts have little splash"),
+    Sibat("Sibat", "Sibat ni Lapu-Lapu", "Pierces lines of foes with long-reach spear thrusts.", "Radiant war-spears launch forward with shockwaves.", PassiveId.Lakas, "Long, piercing thrust", "Directional and deliberate"),
+    Kampilan("Kampilan", "Kampilan ng Mandirigma", "A heavy kampilan cleaves a broad arc in front of you.", "A golden war-cleave sweeps through a wider arc.", PassiveId.Kamay, "Massive close-range cleave", "Slow recovery; enemies can flank you"),
+    Pana("Busog at Pana", "Pana ng Lawin", "Fires a focused arrow straight ahead with long reach.", "A hawk-feather volley pierces a line of foes.", PassiveId.Mata, "Long range and high single-hit damage", "Narrow aim; weak against surrounding crowds"),
+    Latigo("Latigo", "Latigo ng Bagyo", "Snaps a long lash through foes ahead, slowing their approach.", "A storm-lash whips a wider arc and holds foes back longer.", PassiveId.Kamay, "Fast, wide control and a strong slow", "Light damage against bosses"),
+    Kalasag("Kalasag", "Kalasag ni Lapu-Lapu", "Bashes nearby foes and periodically guards against a hit.", "A broad spirit guard blocks more damage and blasts nearby foes.", PassiveId.Kalasag, "Adds defense and close-range knockback", "Short reach; guard has a recovery window")
 }
 
 enum class ActiveSkillId(
     val title: String,
     val cooldownSec: Float,
+    val costCoins: Int,
     val blurb: String
 ) {
-    AgimatShield("Agimat Barrier", 16f, "Grants a 35 HP spirit shield for 6s and blasts enemies when broken."),
-    BakunawaWrath("Bakunawa's Wrath", 18f, "Unleashes a massive crimson-gold shockwave dealing heavy AoE damage."),
-    DiwataBlessing("Diwata Blessing", 20f, "Restores 35% max HP, purifies curses, and boosts regen briefly."),
-    AnitoSurge("Anito Surge", 17f, "Summons 8 homing ancestral spirits to hunt enemies around you."),
-    ApolakiDash("Solar Dash", 10f, "Bursts forward invulnerably, leaving a scorching trail of solar fire.")
+    AgimatShield("Agimat Barrier", 16f, 260, "Grants a 35 HP spirit shield for 6s and blasts enemies when broken."),
+    BakunawaWrath("Bakunawa's Wrath", 18f, 420, "Unleashes a massive crimson-gold shockwave dealing heavy AoE damage."),
+    DiwataBlessing("Diwata Blessing", 20f, 340, "Restores 35% max HP, purifies curses, and boosts regen briefly."),
+    AnitoSurge("Anito Surge", 17f, 300, "Summons 8 homing ancestral spirits to hunt enemies around you."),
+    ApolakiDash("Solar Dash", 10f, 220, "Bursts forward invulnerably, leaving a scorching trail of solar fire.")
 }
 
 data class SynergyDef(
@@ -318,7 +325,10 @@ val WeaponSynergies = listOf(
     SynergyDef("syn_hearth", "Sacred Hearth", WeaponId.AncestralFlame, WeaponId.Asin, "+25% burn damage & salt bursts ignite foes"),
     SynergyDef("syn_pantheon", "Anito Guardians", WeaponId.AnitoSpirit, WeaponId.Anting, "+2 extra spirit bolts per volley"),
     SynergyDef("syn_vanguard", "Lakan Vanguard", WeaponId.Bolo, WeaponId.Sibat, "+25% melee knockback & crit chance"),
-    SynergyDef("syn_hunter", "Shadow Bane", WeaponId.Sumpit, WeaponId.Asin, "Poisoned enemies take +20% bonus damage")
+    SynergyDef("syn_hunter", "Shadow Bane", WeaponId.Sumpit, WeaponId.Asin, "Poisoned enemies take +20% bonus damage"),
+    SynergyDef("syn_hawk", "Hawk's Mark", WeaponId.Pana, WeaponId.Sumpit, "Pana arrows pierce one extra foe and hit poisoned targets harder"),
+    SynergyDef("syn_babaylan", "Babaylan's Guard", WeaponId.Kampilan, WeaponId.Bawang, "Kampilan cleaves gain +25% knockback"),
+    SynergyDef("syn_lapu", "Lapu-Lapu Formation", WeaponId.Kalasag, WeaponId.Sibat, "Kalasag guards block more; Sibat thrusts shove farther")
 )
 
 enum class EnemyCategory(val label: String) {

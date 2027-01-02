@@ -458,7 +458,7 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
     internal var evaluatingAchievements = false
     var hideRouteEnds by mutableStateOf(true)
     var photoPrivate by mutableStateOf(true)
-    var onlineMapTiles by mutableStateOf(false)
+    var onlineMapTiles by mutableStateOf(true)
     var permissionsPrompted by mutableStateOf(false)
     var language by mutableStateOf("English")
     var empty by mutableStateOf(false)
@@ -792,6 +792,14 @@ class PrototypeState(val demo:Boolean=true,private val wallNow:()->Long={epochMi
         clearPendingFormReports()
         sets.clear();workoutNotes=""; sessionSeconds = 0; sessionPaused = false; workoutSaved = false;workoutActive=true;workoutClock.start();stopRest()
     }
+    /** Add a movement to this session without changing the routine or existing sets. */
+    fun addWorkoutExercise(name: String): Boolean {
+        if (!workoutActive || workoutSaved || name in workoutExercises || exercises.none { it.name == name }) return false
+        workoutExercises.add(name)
+        sets[name] = initialWorkoutRows(name)
+        return true
+    }
+
     fun rows(exercise: String): List<SetRow> = sets.getOrPut(exercise) { initialWorkoutRows(exercise) }
 
     private fun initialWorkoutRows(name: String, count: Int? = null): List<SetRow> {

@@ -417,8 +417,9 @@ internal actual fun rememberLocationTracker(allowOnlineMapTiles: Boolean): Locat
             AndroidLocationSession.seedLastKnownLocation(context)
         }
     }
-    LaunchedEffect(allowOnlineMapTiles, AndroidLocationSession.currentPoint?.lat, AndroidLocationSession.currentPoint?.lon) {
-        if (allowOnlineMapTiles) {
+    val mapCacheState by OsmTileCacheCoordinator.stateFlow.collectAsState()
+    LaunchedEffect(allowOnlineMapTiles, mapCacheState.isOnline, mapCacheState.isClearing, AndroidLocationSession.currentPoint?.lat, AndroidLocationSession.currentPoint?.lon) {
+        if (allowOnlineMapTiles && mapCacheState.isOnline && !mapCacheState.isClearing) {
             val pt = AndroidLocationSession.currentPoint
             if (pt != null && pt.lat.isFinite() && pt.lon.isFinite()) {
                 OsmTilePrewarmer.prewarmAround(context, pt.lat, pt.lon)

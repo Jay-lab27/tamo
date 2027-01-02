@@ -298,7 +298,7 @@ fun SettingsPage(screen: Screen,s: PrototypeState,n: Navigator) {
             ToggleRow("3-second countdown before start",s.countdown){s.countdown=it}
             ToggleRow("Auto-pause on GPS stop",s.autoPause){s.autoPause=it}
             ToggleRow("Hide route start & end",s.hideRouteEnds,"For sharing privacy"){s.hideRouteEnds=it}
-            ToggleRow("Online map tiles (Esri)",s.onlineMapTiles,"Optional: downloads map tiles over internet (sends tile coordinates and IP to Esri). Off stays 100% offline."){s.onlineMapTiles=it}
+            ToggleRow("Online maps & automatic cache",s.onlineMapTiles,"Android downloads nearby map tiles when connected. Tile requests send coordinates and IP to Esri. Turn off to use stored tiles only."){s.onlineMapTiles=it}
             MapTileCachePanel(n)
             Text("Countdown controls your activity timer. Auto-pause pauses the timer when live GPS speed drops below 0.8 km/h. Route privacy trims 200 m from each end on share cards.",color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -335,7 +335,7 @@ fun SettingsPage(screen: Screen,s: PrototypeState,n: Navigator) {
             Panel{Glyph("lock",Modifier.size(32.dp));Text("Saved on your device",fontSize=21.sp,fontWeight=FontWeight.SemiBold);Text("Workout logs, activities, photos, and profile choices stay in local device storage with no account, no ads, no tracking cookies, and no third-party analytics. Personal state files are excluded from Android cloud Auto Backup.",lineHeight=22.sp)}
             ToggleRow("Hide route start & end",s.hideRouteEnds,"Trims 200 m from each end on share cards"){s.hideRouteEnds=it}
             ToggleRow("Private progress photographs",s.photoPrivate,"Keep progress photos out of shared recaps"){s.photoPrivate=it}
-            ToggleRow("Online map tiles (Esri)",s.onlineMapTiles,"Off by default. When enabled on Android, live map views fetch tiles from Esri ArcGIS servers."){s.onlineMapTiles=it}
+            ToggleRow("Online maps & automatic cache",s.onlineMapTiles,"On by default for new installs. Android requests tiles from Esri when connected, sending tile coordinates and IP. Turn off to use stored tiles only."){s.onlineMapTiles=it}
             MenuRow("Privacy policy","Data collection, permissions, retention & rights","lock"){n.go(Route.Legal,"Privacy policy")}
             MenuRow("Terms of use","App scope, fitness safety & acceptable use","profile"){n.go(Route.Legal,"Terms of use")}
             MenuRow("Refund & store policy","Paid app purchase & app store refund rules","stats"){n.go(Route.Legal,"Refund & store policy")}

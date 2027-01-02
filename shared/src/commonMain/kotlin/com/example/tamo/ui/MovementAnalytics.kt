@@ -95,7 +95,7 @@ fun MovementPage(screen: Screen,s: PrototypeState,n: Navigator) {
                 }
                 if (useGps) {
                     ToggleRow(
-                        "Online map tiles (Esri)",
+                        "Online maps & automatic cache",
                         s.onlineMapTiles,
                         "Optional: downloads map tiles over internet (sends tile coordinates and IP to Esri). Off stays 100% offline."
                     ) { s.onlineMapTiles = it }

@@ -30,6 +30,7 @@ class Enemy(
     var burnSource: WeaponId = WeaponId.AncestralFlame
     var poisonTimer = 0f
     var poisonDps = 0f
+    var slowTimer = 0f
     var shootCd = 2f
     var actionCd = 3.2f
     var chargeTelegraph = 0f
@@ -70,6 +71,7 @@ class Enemy(
         this.burnSource = WeaponId.AncestralFlame
         this.poisonTimer = 0f
         this.poisonDps = 0f
+        this.slowTimer = 0f
         this.shootCd = 1.6f + rng.nextFloat() * 1.8f
         this.actionCd = if (type.boss) 1.6f else 2.6f + rng.nextFloat() * 1.6f
         this.chargeTelegraph = 0f
@@ -262,7 +264,8 @@ class HeroStats(
     val bonusLuckPct: Int = 0,
     val revivals: Int = 0,
     val archetype: HeroArchetype = HeroArchetype.Mandirigma,
-    val activeSkill: ActiveSkillId = archetype.defaultActive
+    val activeSkill: ActiveSkillId = archetype.defaultActive,
+    val activeSkills: List<ActiveSkillId> = listOf(activeSkill)
 )
 
 enum class RunState { Playing, LevelUp, Chest, Won, Lost }
@@ -382,7 +385,8 @@ class FolkloreEngine(
     var shieldHp = 0f; private set
     var shieldTimer = 0f; private set
     var dashTimer = 0f; private set
-    var activeCooldown = 0f; private set
+    private val activeCooldowns = HashMap<ActiveSkillId, Float>()
+    val activeCooldown get() = activeCooldownFor(hero.activeSkill)
     private var dashEmberCd = 0f
     private var footstepDustCd = 0f
     private var blessingRegenTimer = 0f
@@ -493,6 +497,7 @@ class FolkloreEngine(
     val activeToastQueue = ArrayDeque<String>()
 
     private val weaponTimer = HashMap<WeaponId, Float>()
+    private var kalasagGuardCooldown = 0f
     private var slashSide = 1f
     private var orbitAngle = 0f
 
@@ -640,10 +645,11 @@ class FolkloreEngine(
         return ox to oy
     }
 
-    fun triggerActiveSkill(): Boolean {
-        if (state != RunState.Playing || activeCooldown > 0f) return false
-        val skill = hero.activeSkill
-        activeCooldown = skill.cooldownSec * cooldownMul
+    fun activeCooldownFor(skill: ActiveSkillId) = activeCooldowns[skill] ?: 0f
+
+    fun triggerActiveSkill(skill: ActiveSkillId = hero.activeSkill): Boolean {
+        if (state != RunState.Playing || skill !in hero.activeSkills || activeCooldownFor(skill) > 0f) return false
+        activeCooldowns[skill] = skill.cooldownSec * cooldownMul
         cue(SoundCue.Purify)
         when (skill) {
             ActiveSkillId.AgimatShield -> {
@@ -737,7 +743,10 @@ class FolkloreEngine(
         noHitStreakSec += dt
         if (noHitStreakSec > bestNoHitStreakSec) bestNoHitStreakSec = noHitStreakSec
 
-        activeCooldown = max(0f, activeCooldown - dt)
+        for (skill in hero.activeSkills) {
+            val cd = activeCooldowns[skill] ?: continue
+            activeCooldowns[skill] = max(0f, cd - dt)
+        }
         if (shieldTimer > 0f) {
             shieldTimer -= dt
             if (shieldTimer <= 0f) shieldHp = 0f
@@ -1358,6 +1367,7 @@ class FolkloreEngine(
 
     private fun updateWeapons(dt: Float) {
         orbitAngle += (2.4f + 0.14f * weaponLevel(WeaponId.Anting)) * dt
+        kalasagGuardCooldown = max(0f, kalasagGuardCooldown - dt)
         for ((id, lvl) in weapons.toList()) {
             when (id) {
                 WeaponId.Anting -> orbitDamage(lvl, dt)
@@ -1375,6 +1385,10 @@ class FolkloreEngine(
                             WeaponId.AncestralFlame -> { fireFlame(lvl); cd(1.55f - 0.09f * lvl) }
                             WeaponId.Sumpit -> { fireSumpit(lvl); cd(1.15f - 0.06f * lvl) }
                             WeaponId.Sibat -> { thrustSibat(lvl); cd(1.35f - 0.07f * lvl) }
+                            WeaponId.Kampilan -> { sweepKampilan(lvl); cd(2.45f - 0.15f * lvl) }
+                            WeaponId.Pana -> { firePana(lvl); cd(1.90f - 0.12f * lvl) }
+                            WeaponId.Latigo -> { lashLatigo(lvl); cd(1.08f - 0.06f * lvl) }
+                            WeaponId.Kalasag -> { shieldBash(lvl); cd(2.65f - 0.12f * lvl) }
                         }
                     } else weaponTimer[id] = t
                 }
@@ -1505,7 +1519,7 @@ class FolkloreEngine(
         val reach = (82f + 12f * lvl + (if (evo) 32f else 0f)) * areaMul
         val dmg = (15f + 4.5f * lvl) * might * (if (evo) 1.75f else 1f)
         val spears = (if (evo || lvl >= 4) 2 else 1) + extraCount
-        val kb = if (hasSynergy("syn_vanguard")) 85f else 55f
+        val kb = if (hasSynergy("syn_vanguard") || hasSynergy("syn_lapu")) 85f else 55f
         val baseAng = atan2(faceY, faceX)
         for (sIdx in 0 until spears) {
             val ang = when (sIdx) {
@@ -1529,6 +1543,93 @@ class FolkloreEngine(
             }
             if (evo) {
                 spawnProj(px, py, dx * 340f, dy * 340f, dmg * 0.7f, 0.9f * durationMul, 5, 7, WeaponId.Sibat, evolved = true)
+            }
+        }
+    }
+
+    private fun sweepKampilan(lvl: Int) {
+        cue(SoundCue.Slash)
+        val evo = isEvolved(WeaponId.Kampilan)
+        val reach = (104f + 16f * lvl + (if (evo) 34f else 0f)) * areaMul
+        val dmg = (25f + 7.5f * lvl) * might * (if (evo) 1.85f else 1f)
+        val coneHalf = if (evo) 1.32f else 0.98f
+        val baseAng = atan2(faceY, faceX)
+        spawnFx(0, px, py, faceX, faceY, 0.34f, reach, colorHint = if (evo) 0xFFFFCF4AL else 0xFFB87814L, evolved = evo)
+        for (e in enemies) {
+            if (e.dead) continue
+            val dx = e.x - px; val dy = e.y - py
+            if (hypot(dx, dy) > reach + e.radius) continue
+            var diff = atan2(dy, dx) - baseAng
+            while (diff > PI) diff -= (2 * PI).toFloat()
+            while (diff < -PI) diff += (2 * PI).toFloat()
+            if (abs(diff) < coneHalf) damage(e, dmg, (if (evo) 108f else 82f) * (if (hasSynergy("syn_babaylan")) 1.25f else 1f), WeaponId.Kampilan)
+        }
+        for (pr in props) {
+            if (pr.dead) continue
+            val dx = pr.x - px; val dy = pr.y - py
+            if (hypot(dx, dy) > reach + 12f) continue
+            var diff = atan2(dy, dx) - baseAng
+            while (diff > PI) diff -= (2 * PI).toFloat()
+            while (diff < -PI) diff += (2 * PI).toFloat()
+            if (abs(diff) < coneHalf) breakProp(pr)
+        }
+    }
+
+    private fun firePana(lvl: Int) {
+        cue(SoundCue.Balisong)
+        val evo = isEvolved(WeaponId.Pana)
+        val arrows = 1 + lvl / 3 + extraCount + (if (evo) 1 else 0)
+        val dmg = (17f + 6.5f * lvl) * might * (if (evo) 1.75f else 1f)
+        val spacing = if (arrows > 1) 7f else 0f
+        val perpX = -faceY; val perpY = faceX
+        for (i in 0 until arrows) {
+            val offset = (i - (arrows - 1) / 2f) * spacing
+            spawnProj(
+                px + perpX * offset,
+                py + perpY * offset,
+                faceX * 455f,
+                faceY * 455f,
+                dmg,
+                1.18f * durationMul,
+                (if (evo) 4 else 1) + (if (hasSynergy("syn_hawk")) 1 else 0),
+                8,
+                WeaponId.Pana,
+                evolved = evo
+            )
+        }
+    }
+
+    private fun lashLatigo(lvl: Int) {
+        cue(SoundCue.Slash)
+        val evo = isEvolved(WeaponId.Latigo)
+        val reach = (118f + 11f * lvl + (if (evo) 28f else 0f)) * areaMul
+        val halfArc = if (evo) 1.38f else 1.04f
+        val dmg = (8f + 3f * lvl) * might * (if (evo) 1.65f else 1f)
+        val ang = atan2(faceY, faceX)
+        spawnFx(0, px, py, faceX, faceY, 0.28f, reach, colorHint = if (evo) 0xFFFFCF4AL else 0xFFFF8A72L, evolved = evo)
+        for (e in enemies) {
+            if (e.dead) continue
+            val dx = e.x - px; val dy = e.y - py
+            if (hypot(dx, dy) > reach + e.radius) continue
+            var diff = atan2(dy, dx) - ang
+            while (diff > PI) diff -= (2 * PI).toFloat()
+            while (diff < -PI) diff += (2 * PI).toFloat()
+            if (abs(diff) <= halfArc) {
+                damage(e, dmg, 42f, WeaponId.Latigo)
+                e.slowTimer = max(e.slowTimer, if (evo) 1.8f else 1.1f)
+            }
+        }
+    }
+
+    private fun shieldBash(lvl: Int) {
+        cue(SoundCue.Hit)
+        val evo = isEvolved(WeaponId.Kalasag)
+        val radius = (62f + 7f * lvl + (if (evo) 24f else 0f)) * areaMul
+        val dmg = (9f + 3.5f * lvl) * might * (if (evo) 1.7f else 1f)
+        spawnFx(2, px, py, 0f, 0f, 0.24f, radius, colorHint = if (evo) 0xFFFFCF4AL else 0xFF4FB3FFL, evolved = evo)
+        for (e in enemies) {
+            if (!e.dead && dist2(e.x - px, e.y - py) < (radius + e.radius).pow(2)) {
+                damage(e, dmg, if (evo) 95f else 68f, WeaponId.Kalasag)
             }
         }
     }
@@ -1803,6 +1904,8 @@ class FolkloreEngine(
         if (e.type.boss && e.bossPhase == 0) return // Invulnerable during 1.2s intro entrance
         var amount = baseAmount
         if (e.poisonTimer > 0f && hasSynergy("syn_hunter")) amount *= 1.20f
+        if (source == WeaponId.Pana && e.poisonTimer > 0f && hasSynergy("syn_hawk")) amount *= 1.25f
+        if (source == WeaponId.Latigo) amount *= 0.78f
         val isCrit = forceCrit || rng.nextFloat() < critChance
         if (isCrit) amount *= critMultiplier
 
@@ -1849,6 +1952,10 @@ class FolkloreEngine(
             WeaponId.AncestralFlame -> 0xFFFF6E38L
             WeaponId.Sumpit -> 0xFF34D399L
             WeaponId.Sibat -> 0xFFFFA94DL
+            WeaponId.Kampilan -> 0xFFB87814L
+            WeaponId.Pana -> 0xFF9AFF80L
+            WeaponId.Latigo -> 0xFFFF8A72L
+            WeaponId.Kalasag -> 0xFF4FB3FFL
             null -> 0xFFFFFFFFL
         }
         spawnFx(8, e.x, e.y, nx, ny, 0.19f, if (isCrit) 14f else 10f, colorHint = elemHint, evolved = isCrit)
@@ -1990,6 +2097,10 @@ class FolkloreEngine(
                         WeaponId.AncestralFlame -> 0xFFFF6E38L
                         WeaponId.Sumpit -> 0xFF34D399L
                         WeaponId.Sibat -> 0xFFFFA94DL
+                        WeaponId.Kampilan -> 0xFFFFB94DL
+                        WeaponId.Pana -> 0xFF9AFF80L
+                        WeaponId.Latigo -> 0xFFFF8A72L
+                        WeaponId.Kalasag -> 0xFF4FB3FFL
                         else -> 0L
                     }
                     spawnFx(3, p.x, p.y, 0f, 0f, 0.18f, if (p.evolved) 11f else 8f, colorHint = fxColor, evolved = p.evolved)
@@ -2061,6 +2172,7 @@ class FolkloreEngine(
                 if (poisonDmg > 0f) weaponDamage[WeaponId.Sumpit] = (weaponDamage[WeaponId.Sumpit] ?: 0f) + poisonDmg
                 if (e.hp <= 0f) { kill(e); continue }
             }
+            e.slowTimer = max(0f, e.slowTimer - dt)
 
             if (!frozen) {
                 if (e.type.boss && e.bossPhase == 0) {
@@ -2076,6 +2188,7 @@ class FolkloreEngine(
                 dx /= d; dy /= d
                 var sp = e.type.speed * (if (e.elite) 1.12f else 1f) * config.mode.speedMul * eventSpdMul
                 if (e.poisonTimer > 0f) sp *= 0.78f
+                if (e.slowTimer > 0f) sp *= 0.70f
 
                 // Teleport ambush (Berbalang & AncientAswang Phase 3)
                 if (e.teleportTelegraph > 0f) {
@@ -2455,7 +2568,18 @@ class FolkloreEngine(
 
     private fun hurt(rawAmount: Float, heavyImpact: Boolean = false) {
         if (dashTimer > 0f) return
-        val reduced = rawAmount * (1f - damageReduction)
+        var incoming = rawAmount
+        val guardLevel = weaponLevel(WeaponId.Kalasag)
+        if (guardLevel > 0 && kalasagGuardCooldown <= 0f) {
+            val evolved = isEvolved(WeaponId.Kalasag)
+            val formationBonus = if (hasSynergy("syn_lapu")) 0.08f else 0f
+            val block = (0.12f + guardLevel * 0.035f + formationBonus + (if (evolved) 0.07f else 0f)).coerceAtMost(0.55f)
+            incoming *= 1f - block
+            kalasagGuardCooldown = max(2.6f, 5.2f - 0.42f * guardLevel) * (if (formationBonus > 0f) 0.82f else 1f) * (if (evolved) 0.80f else 1f)
+            spawnFx(2, px, py, 0f, 0f, 0.20f, 56f + 4f * guardLevel, colorHint = 0xFF4FB3FFL, evolved = evolved)
+            cue(SoundCue.AntingPulse)
+        }
+        val reduced = incoming * (1f - damageReduction)
         if (shieldHp > 0f) {
             val absorbed = min(shieldHp, reduced)
             shieldHp -= absorbed

@@ -414,6 +414,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
             Field("Search exercises",search){search=it}
             when {
                 screen.arg == "routine" -> Primary("Done adding (${s.routineExercises.size})", signal = true) { n.back() }
+                screen.arg == "workout" -> Primary("Return to workout", signal = true) { n.back() }
                 isPrepAdd -> Primary("Done adding (${n.prepExerciseOrder?.size ?: 0})", signal = true) { n.back() }
                 addRoutineObj != null -> Primary("Done adding (${addRoutineObj.exercises.size})", signal = true) { n.back() }
             }
@@ -462,6 +463,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                     isSwapMode -> "Swap"
                     screen.arg.isBlank() -> "How to"
                     screen.arg == "routine" && e.name in s.routineExercises -> "Added ✓"
+                    screen.arg == "workout" && e.name in s.workoutExercises -> "Added ✓"
                     isPrepAdd && e.name in n.prepExerciseOrder.orEmpty() -> "Added ✓"
                     addRoutineObj != null && e.name in addRoutineObj.exercises -> "Added ✓"
                     else -> "Add"
@@ -505,8 +507,10 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                         else n.notify("${if (toggled.second) "Added" else "Removed"} ${e.displayName()}")
                     }
                     screen.arg=="workout" -> {
-                        if (e.name in s.workoutExercises) n.notify("${e.displayName()} is already in this session")
-                        else { s.workoutExercises.add(e.name); n.back() }
+                        if (s.addWorkoutExercise(e.name)) {
+                            n.pendingWorkoutExercise = e.name
+                            n.notify("Added ${e.displayName()} · add more or return to workout")
+                        } else n.notify("${e.displayName()} is already in this session or the session has ended")
                     }
                     else -> n.go(Route.Exercise,e.name)
                 }
@@ -522,6 +526,9 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 screen.arg == "routine" -> Primary("Done adding (${s.routineExercises.size})", signal = true) { n.back() }
                 isPrepAdd -> Primary("Done adding (${n.prepExerciseOrder?.size ?: 0})", signal = true) { n.back() }
                 addRoutineObj != null -> Primary("Done adding (${addRoutineObj.exercises.size})", signal = true) { n.back() }
+            }
+            if (screen.arg == "workout") {
+                Primary("Return to workout", signal = true) { n.back() }
             }
             Secondary("Create custom exercise"){n.go(Route.CustomExercise, screen.arg)}
         }
@@ -576,8 +583,10 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
             }
             if (s.workoutActive && !s.workoutSaved && e.name !in s.workoutExercises) {
                 Primary("Add to current workout", signal = true) {
-                    s.workoutExercises.add(e.name)
-                    n.notify("Added ${e.displayName()} to active workout")
+                    if (s.addWorkoutExercise(e.name)) {
+                        n.pendingWorkoutExercise = e.name
+                        n.notify("Added ${e.displayName()} to active workout")
+                    }
                 }
             }
             val guide=if(e.custom)null else guideFor(e.name)
@@ -689,7 +698,12 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                         if (rObj != null) s.toggleRoutineExercise(rObj, created.name)
                         n.notify("${created.displayName()} added to template")
                     }
-                    screen.arg == "workout" -> { s.workoutExercises.add(created.name); n.notify("${created.displayName()} added to workout") }
+                    screen.arg == "workout" -> {
+                        if (s.addWorkoutExercise(created.name)) {
+                            n.pendingWorkoutExercise = created.name
+                            n.notify("${created.displayName()} added to workout")
+                        }
+                    }
                     else -> n.notify("Custom exercise added to your library")
                 }
                 n.back()
@@ -708,6 +722,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 Kicker("SESSION IN PROGRESS",red=true)
                 Heading(s.workoutName)
             }
+            Primary("+ Add exercise", signal = true) { n.go(Route.Library, "workout") }
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 TextButton(onClick={s.weightUnit=if(s.weightUnit=="lb")"kg" else "lb";n.notify("Workout weights set to ${s.weightUnit.uppercase()}")},modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=10.dp)){Text("Unit: ${s.weightUnit.uppercase()}",fontSize=12.sp)}
                 TextButton(onClick={n.go(Route.Rest)},modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=10.dp)){Text("Rest timer",fontSize=12.sp)}
@@ -739,6 +754,15 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
             var demoWorkoutName by remember(s.workoutName){mutableStateOf<String?>(null)}
             val collapsedExercises = remember(s.workoutName){mutableStateMapOf<String, Boolean>()}
             s.workoutExercises.toList().forEachIndexed { idx, name ->
+                if (n.pendingWorkoutExercise == name) {
+                    val requester = remember(name) { BringIntoViewRequester() }
+                    Spacer(Modifier.height(1.dp).bringIntoViewRequester(requester))
+                    LaunchedEffect(name) {
+                        withFrameNanos { }
+                        requester.bringIntoView()
+                        n.pendingWorkoutExercise = null
+                    }
+                }
                 val exercise=s.exercises.find{it.name==name} ?: Exercise(name,"Custom","Bodyweight")
                 val tracking=exercise.tracking()
                 val setRows = s.rows(name)
@@ -877,7 +901,7 @@ fun TrainingPage(screen: Screen,s: PrototypeState,n: Navigator,scroll:ScrollStat
                 }
             }
             Text("Tap a set badge (1, 2, WU, DS) for warm-up, drop set, or remove options.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Secondary("Add exercise"){n.go(Route.Library,"workout")}
+            Secondary("+ Add another exercise"){n.go(Route.Library,"workout")}
             Field("Workout notes",s.workoutNotes,singleLine=false){s.workoutNotes=it}
             Primary("Finish workout", signal = true, enabled = s.completedSets > 0) {
                 s.pauseWorkout(true)

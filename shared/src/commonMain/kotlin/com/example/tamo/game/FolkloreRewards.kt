@@ -490,6 +490,9 @@ class FolkloreMetaState {
     var selectedRealm: RealmTheme = RealmTheme.EnchantedForest
     var selectedArchetype: HeroArchetype = HeroArchetype.Mandirigma
     var selectedActiveSkill: ActiveSkillId = ActiveSkillId.ApolakiDash
+    var unlockedSkillSlots: Int = 1
+    val unlockedActiveSkills = HashSet<ActiveSkillId>().apply { add(ActiveSkillId.ApolakiDash) }
+    val equippedActiveSkills = ArrayList<ActiveSkillId>().apply { add(ActiveSkillId.ApolakiDash) }
     var selectedHuntIndex: Int = 0
 
     var equippedWeaponSkin: WeaponSkinId = WeaponSkinId.Default
@@ -512,6 +515,29 @@ class FolkloreMetaState {
     val equippedEnemySkins = HashMap<EnemyType, String>()
     val unlockedRewards = HashSet<String>()
     val unlockedGameAchievements = HashSet<String>()
+
+    fun equipActiveSkill(skill: ActiveSkillId): Boolean {
+        if (skill !in unlockedActiveSkills || skill in equippedActiveSkills || equippedActiveSkills.size >= unlockedSkillSlots) return false
+        equippedActiveSkills += skill
+        selectedActiveSkill = equippedActiveSkills.first()
+        return true
+    }
+
+    fun removeActiveSkill(skill: ActiveSkillId): Boolean {
+        if (equippedActiveSkills.size <= 1 || skill !in equippedActiveSkills) return false
+        equippedActiveSkills.remove(skill)
+        selectedActiveSkill = equippedActiveSkills.first()
+        return true
+    }
+
+    fun setPrimaryActiveSkill(skill: ActiveSkillId): Boolean {
+        if (skill !in unlockedActiveSkills) return false
+        equippedActiveSkills.remove(skill)
+        if (equippedActiveSkills.size >= unlockedSkillSlots) equippedActiveSkills.removeAt(0)
+        equippedActiveSkills.add(0, skill)
+        selectedActiveSkill = skill
+        return true
+    }
 
     fun recordEnemyKill(type: EnemyType, elite: Boolean) {
         discoveredEnemies += type
@@ -612,6 +638,10 @@ class FolkloreMetaState {
         selectedRealm = o.selectedRealm
         selectedArchetype = o.selectedArchetype
         selectedActiveSkill = o.selectedActiveSkill
+        unlockedSkillSlots = o.unlockedSkillSlots.coerceIn(1, 4)
+        unlockedActiveSkills.clear(); unlockedActiveSkills.addAll(o.unlockedActiveSkills)
+        equippedActiveSkills.clear(); equippedActiveSkills.addAll(o.equippedActiveSkills)
+        if (equippedActiveSkills.isEmpty()) equippedActiveSkills += selectedActiveSkill
         selectedHuntIndex = o.selectedHuntIndex
         equippedWeaponSkin = o.equippedWeaponSkin
         equippedDeathEffect = o.equippedDeathEffect
@@ -661,6 +691,9 @@ class FolkloreMetaState {
             dailyChallengeBestSec.toString(),
             selectedActiveSkill.name
         ))
+        add(listOf("folkloreSkillSlots", unlockedSkillSlots.coerceIn(1, 4).toString()))
+        if (unlockedActiveSkills.isNotEmpty()) add(listOf("folkloreOwnedSkills") + unlockedActiveSkills.map { it.name })
+        if (equippedActiveSkills.isNotEmpty()) add(listOf("folkloreEquippedSkills") + equippedActiveSkills.take(unlockedSkillSlots.coerceIn(1, 4)).map { it.name })
         if (discoveredEnemies.isNotEmpty()) add(listOf("folkloreDiscovered") + discoveredEnemies.map { it.name })
         enemyKills.forEach { (k, v) -> add(listOf("folkloreKill", k.name, v.toString())) }
         bossDefeats.forEach { (k, v) -> add(listOf("folkloreBossKill", k.name, v.toString())) }
@@ -700,6 +733,23 @@ class FolkloreMetaState {
                 dailyChallengeCompletedDay = r.getOrNull(22).orEmpty()
                 dailyChallengeBestSec = (r.getOrNull(23)?.toIntOrNull() ?: 0).coerceAtLeast(0)
                 selectedActiveSkill = r.getOrNull(24)?.let { n -> ActiveSkillId.entries.firstOrNull { it.name == n } } ?: selectedArchetype.defaultActive
+                // Existing V2 saves allowed every skill; preserve the one they had selected.
+                unlockedActiveSkills += selectedActiveSkill
+                equippedActiveSkills.clear()
+                equippedActiveSkills += selectedActiveSkill
+            }
+            "folkloreSkillSlots" -> unlockedSkillSlots = (r.getOrNull(1)?.toIntOrNull() ?: 1).coerceIn(1, 4)
+            "folkloreOwnedSkills" -> {
+                unlockedActiveSkills.clear()
+                r.drop(1).mapNotNull { n -> ActiveSkillId.entries.firstOrNull { it.name == n } }.forEach { unlockedActiveSkills += it }
+                if (unlockedActiveSkills.isEmpty()) unlockedActiveSkills += selectedActiveSkill
+            }
+            "folkloreEquippedSkills" -> {
+                equippedActiveSkills.clear()
+                r.drop(1).mapNotNull { n -> ActiveSkillId.entries.firstOrNull { it.name == n } }
+                    .filter { it in unlockedActiveSkills }.distinct().take(unlockedSkillSlots).forEach { equippedActiveSkills += it }
+                if (equippedActiveSkills.isEmpty()) equippedActiveSkills += (unlockedActiveSkills.firstOrNull() ?: selectedActiveSkill)
+                selectedActiveSkill = equippedActiveSkills.first()
             }
             "folkloreDiscovered" -> r.drop(1).mapNotNull { n -> EnemyType.entries.firstOrNull { it.name == n } }.forEach { discoveredEnemies += it }
             "folkloreKill" -> {

@@ -367,7 +367,7 @@ internal fun PrototypeState.restoreText(text:String):Boolean {
                 separateWarmups=r.getOrNull(1)?.toBooleanStrictOrNull()?:true
                 hideRouteEnds=r.getOrNull(2)?.toBooleanStrictOrNull()?:true
                 photoPrivate=r.getOrNull(3)?.toBooleanStrictOrNull()?:true
-                onlineMapTiles=r.getOrNull(4)?.toBooleanStrictOrNull()?:false
+                onlineMapTiles=r.getOrNull(4)?.toBooleanStrictOrNull()?:true
                 permissionsPrompted=r.getOrNull(5)?.toBooleanStrictOrNull()?:false
             }
             "photos"->{photos.clear();photos.addAll(r.drop(1).filter{it.isNotBlank()}.distinct())}

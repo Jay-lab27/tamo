@@ -94,7 +94,8 @@ fun validateProfileInputs(
 internal fun PrototypeState.canContinueOnboardingStep(
     step: Route,
     validation: ProfileValidation,
-    durationValid: Boolean
+    durationValid: Boolean,
+    requiredPermissionsAllowed: Boolean = true
 ): Boolean = when (step) {
     Route.Personal -> name.trim().isNotBlank() &&
         age.isNotBlank() &&
@@ -107,6 +108,7 @@ internal fun PrototypeState.canContinueOnboardingStep(
         val maxRest = (7 - weeklyTargets.workouts.coerceIn(1, 6)).coerceAtLeast(1)
         workoutTypes.isNotEmpty() && restDays.size in 1..maxRest && durationValid
     }
+    Route.OnboardingPrefs -> requiredPermissionsAllowed
     else -> true
 }
 
@@ -268,6 +270,8 @@ internal fun OnboardingFlow(screen: Screen, s: PrototypeState, n: Navigator) {
     val validation = remember(s.units, s.age, s.height, s.weight, s.targetWeight) {
         validateProfileInputs(s.units, s.age, s.height, s.weight, s.targetWeight, requireAll = true)
     }
+    val appPermissions = LocalAppPermissions.current
+    val requiredPermissionsAllowed = !appPermissions.supported || appPermissions.allGranted
     var customMinutesValid by remember(activeRoute) { mutableStateOf(true) }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 24.dp)) {
@@ -310,7 +314,12 @@ internal fun OnboardingFlow(screen: Screen, s: PrototypeState, n: Navigator) {
         }
 
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val canContinue = s.canContinueOnboardingStep(activeRoute, validation, customMinutesValid)
+            val canContinue = s.canContinueOnboardingStep(
+                activeRoute,
+                validation,
+                customMinutesValid,
+                requiredPermissionsAllowed
+            )
             if (!canContinue) {
                 val hint = when (activeRoute) {
                     Route.Personal -> "Complete your name, age, height, weight, and gender to continue."
@@ -324,6 +333,9 @@ internal fun OnboardingFlow(screen: Screen, s: PrototypeState, n: Navigator) {
                             else -> "Enter a valid workout duration between 5 and 180 minutes."
                         }
                     }
+                    Route.OnboardingPrefs -> if (!requiredPermissionsAllowed) {
+                        "Allow all device permissions above to continue setup."
+                    } else ""
                     else -> ""
                 }
                 if (hint.isNotBlank()) {
